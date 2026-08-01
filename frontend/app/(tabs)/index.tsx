@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, Platform } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, Pressable, Platform, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
 import { colors, spacing } from "@/src/theme";
 import { estimateKcalRange, getCategoryStyle, Session, useStore } from "@/src/store";
-import { iso, isSameDay, shortDayName, weekDays } from "@/src/date-utils";
+import { addDays, iso, isSameDay, shortDayName, weekDays } from "@/src/date-utils";
 
 const today = new Date();
 
@@ -19,13 +19,25 @@ export default function Overview() {
   const removeSession = useStore((s) => s.removeSession);
 
   const [sheetDate, setSheetDate] = useState<string | null>(null);
+  const [weekIndex, setWeekIndex] = useState(0); // 0 = this week, 1 = next week
+  const weekPagerRef = useRef<ScrollView | null>(null);
+  const screenWidth = Dimensions.get("window").width;
 
-  const days = useMemo(() => weekDays(today), []);
+  const weeks = useMemo(() => [weekDays(today), weekDays(addDays(today, 7))], []);
   const byDate: Record<string, Session[]> = useMemo(() => {
     const m: Record<string, Session[]> = {};
     for (const s of sessions) (m[s.date] = m[s.date] ?? []).push(s);
     return m;
   }, [sessions]);
+
+  const goToWeek = (i: 0 | 1) => {
+    setWeekIndex(i);
+    weekPagerRef.current?.scrollTo({ x: i * screenWidth, animated: true });
+  };
+  const onWeekPage = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const idx = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
+    if (idx !== weekIndex) setWeekIndex(idx);
+  };
 
   const todaysSessions = byDate[iso(today)] ?? [];
   const first = todaysSessions[0];
@@ -37,19 +49,6 @@ export default function Overview() {
     : "Rest day";
 
   const heroKcal = first ? estimateKcalRange(first, profile, numbers) : null;
-
-  // Weekly total
-  // Weekly kcal totals — retained internally in case we surface it elsewhere later
-  const _weekTotal = useMemo(() => {
-    let lo = 0, hi = 0;
-    for (const d of days) {
-      for (const s of byDate[iso(d)] ?? []) {
-        const [a, b] = estimateKcalRange(s, profile, numbers);
-        lo += a; hi += b;
-      }
-    }
-    return { lo, hi };
-  }, [days, byDate, profile, numbers]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -103,68 +102,96 @@ export default function Overview() {
 
         <View style={styles.sectionDivider} />
 
-        {/* This Week */}
+        {/* Weekly strip — swipe left/right between current and next week */}
         <View style={styles.section}>
+          <View style={styles.weekTabs}>
+            <Pressable onPress={() => goToWeek(0)} style={styles.weekTab} testID="week-tab-current">
+              <Text style={[styles.weekTabLabel, weekIndex === 0 && styles.weekTabLabelActive]}>
+                This week
+              </Text>
+              {weekIndex === 0 && <View style={styles.weekTabUnderline} />}
+            </Pressable>
+            <Pressable onPress={() => goToWeek(1)} style={styles.weekTab} testID="week-tab-next">
+              <Text style={[styles.weekTabLabel, weekIndex === 1 && styles.weekTabLabelActive]}>
+                Next week
+              </Text>
+              {weekIndex === 1 && <View style={styles.weekTabUnderline} />}
+            </Pressable>
+          </View>
+
           <ScrollView
+            ref={weekPagerRef}
             horizontal
+            pagingEnabled
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}
-            testID="week-strip"
+            onMomentumScrollEnd={onWeekPage}
+            testID="week-pager"
           >
-            {days.map((d) => {
-              const dISO = iso(d);
-              const sess = byDate[dISO] ?? [];
-              const isToday = isSameDay(d, today);
-              return (
-                <Pressable
-                  key={dISO}
-                  onPress={() => setSheetDate(dISO)}
-                  style={[styles.dayCard, isToday && styles.dayCardActive]}
-                  testID={`day-card-${dISO}`}
+            {weeks.map((week, wi) => (
+              <View key={wi} style={{ width: screenWidth }}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}
+                  testID={`week-strip-${wi}`}
                 >
-                  <Text style={[styles.dayLabel, isToday && styles.dayLabelActive]}>
-                    {shortDayName(d)} {d.getDate()}{isToday ? " · TODAY" : ""}
-                  </Text>
-                  {sess.length === 0 ? (
-                    <>
-                      <Text style={styles.restLine}>Rest day</Text>
-                      <View style={styles.addLine}>
-                        <Text style={styles.addLineText}>+ Add session</Text>
-                      </View>
-                    </>
-                  ) : (
-                    <View style={{ flex: 1, justifyContent: "space-between" }}>
-                      <View>
-                        {sess.map((s) => {
-                          const st = getCategoryStyle(categoryStyles, s.category);
-                          const [lo, hi] = estimateKcalRange(s, profile, numbers);
-                          return (
-                            <View key={s.id} style={{ marginBottom: 8 }}>
-                              <View style={styles.dayHead}>
-                                <View style={[styles.dayIcon, { backgroundColor: st.color }]}>
-                                  <MaterialCommunityIcons name={st.icon as any} size={12} color="#fff" />
-                                </View>
-                                <Text style={styles.dayType}>
-                                  {s.type === "run" ? "Run" : "Strength"}
-                                </Text>
-                              </View>
-                              <Text style={[styles.dayCategory, { color: st.color }]}>{s.category}</Text>
-                              <Text style={styles.daySub}>
-                                {s.type === "run"
-                                  ? `${s.distanceKm} km`
-                                  : `${s.durationMin} min`}
-                              </Text>
-                              <Text style={styles.dayKcal}>{lo}–{hi} kcal</Text>
+                  {week.map((d) => {
+                    const dISO = iso(d);
+                    const sess = byDate[dISO] ?? [];
+                    const isToday = isSameDay(d, today);
+                    return (
+                      <Pressable
+                        key={dISO}
+                        onPress={() => setSheetDate(dISO)}
+                        style={[styles.dayCard, isToday && styles.dayCardActive]}
+                        testID={`day-card-${dISO}`}
+                      >
+                        <Text style={[styles.dayLabel, isToday && styles.dayLabelActive]}>
+                          {shortDayName(d)} {d.getDate()}{isToday ? " · TODAY" : ""}
+                        </Text>
+                        {sess.length === 0 ? (
+                          <>
+                            <Text style={styles.restLine}>Rest day</Text>
+                            <View style={styles.addLine}>
+                              <Text style={styles.addLineText}>+ Add session</Text>
                             </View>
-                          );
-                        })}
-                      </View>
-                      <Text style={styles.addLineTextSmall}>+ Add another</Text>
-                    </View>
-                  )}
-                </Pressable>
-              );
-            })}
+                          </>
+                        ) : (
+                          <View style={{ flex: 1, justifyContent: "space-between" }}>
+                            <View>
+                              {sess.map((s) => {
+                                const st = getCategoryStyle(categoryStyles, s.category);
+                                const [lo, hi] = estimateKcalRange(s, profile, numbers);
+                                return (
+                                  <View key={s.id} style={{ marginBottom: 8 }}>
+                                    <View style={styles.dayHead}>
+                                      <View style={[styles.dayIcon, { backgroundColor: st.color }]}>
+                                        <MaterialCommunityIcons name={st.icon as any} size={12} color="#fff" />
+                                      </View>
+                                      <Text style={styles.dayType}>
+                                        {s.type === "run" ? "Run" : "Strength"}
+                                      </Text>
+                                    </View>
+                                    <Text style={[styles.dayCategory, { color: st.color }]}>{s.category}</Text>
+                                    <Text style={styles.daySub}>
+                                      {s.type === "run"
+                                        ? `${s.distanceKm} km`
+                                        : `${s.durationMin} min`}
+                                    </Text>
+                                    <Text style={styles.dayKcal}>{lo}–{hi} kcal</Text>
+                                  </View>
+                                );
+                              })}
+                            </View>
+                            <Text style={styles.addLineTextSmall}>+ Add another</Text>
+                          </View>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ))}
           </ScrollView>
         </View>
 
@@ -228,7 +255,22 @@ const styles = StyleSheet.create({
   addTodayLabel: { fontSize: 15, fontWeight: "700", color: colors.accent },
 
   sectionDivider: { height: 1, backgroundColor: colors.hairlineStrong },
-  section: { paddingTop: spacing.xl, paddingBottom: spacing.md },
+  section: { paddingTop: spacing.md, paddingBottom: spacing.md },
+  weekTabs: {
+    flexDirection: "row",
+    paddingHorizontal: spacing.lg,
+    gap: spacing.xl,
+    marginBottom: spacing.md,
+  },
+  weekTab: { paddingVertical: 6 },
+  weekTabLabel: {
+    fontSize: 13, fontWeight: "700", color: colors.inkMute,
+    letterSpacing: 0.4,
+  },
+  weekTabLabelActive: { color: colors.ink },
+  weekTabUnderline: {
+    marginTop: 4, height: 2, width: 24, backgroundColor: colors.accent,
+  },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingHorizontal: spacing.lg, marginBottom: spacing.md },
   sectionTitle: {
     fontSize: 22, fontWeight: "800", color: colors.ink,

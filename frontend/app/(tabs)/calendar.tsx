@@ -22,6 +22,7 @@ export default function CalendarTab() {
   const [sheetDate, setSheetDate] = useState<string | null>(null);
   const [selected, setSelected] = useState<Date>(new Date());
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
+  const [categoriesOpen, setCategoriesOpen] = useState(true);
 
   const matrix = useMemo(() => monthMatrix(anchor), [anchor]);
   const byDate = useMemo(() => {
@@ -139,33 +140,48 @@ export default function CalendarTab() {
           })}
         </View>
 
-        {/* Categories — customise colour + icon */}
+        {/* Categories — customise colour + icon (collapsible) */}
         <View style={styles.section}>
-          <View style={styles.sectionHead}>
-            <Text style={styles.sectionLabel}>CATEGORIES</Text>
-            <Text style={styles.sectionHint}>Tap to customise</Text>
-          </View>
+          <Pressable
+            onPress={() => setCategoriesOpen((v) => !v)}
+            style={styles.sectionHead}
+            testID="categories-toggle"
+            hitSlop={8}
+          >
+            <View style={styles.sectionHeadLeft}>
+              <MaterialCommunityIcons
+                name={categoriesOpen ? "chevron-down" : "chevron-right"}
+                size={18}
+                color={colors.inkMute}
+              />
+              <Text style={styles.sectionLabel}>CATEGORIES</Text>
+              <Text style={styles.sectionCount}>{usedCategories.length}</Text>
+            </View>
+            <Text style={styles.sectionHint}>{categoriesOpen ? "Tap to customise" : "Show"}</Text>
+          </Pressable>
 
-          <View style={styles.catList}>
-            {usedCategories.map((cat) => {
-              const st = getCategoryStyle(categoryStyles, cat);
-              const count = sessions.filter((s) => s.category === cat).length;
-              return (
-                <Pressable
-                  key={cat}
-                  onPress={() => setEditingCategory(cat)}
-                  style={styles.catRow}
-                  testID={`cat-row-${cat}`}
-                >
-                  <View style={[styles.catIcon, { backgroundColor: st.color }]}>
-                    <MaterialCommunityIcons name={st.icon as any} size={16} color="#fff" />
-                  </View>
-                  <Text style={styles.catName}>{cat}</Text>
-                  <Text style={styles.catCount}>{count}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {categoriesOpen && (
+            <View style={styles.catList} testID="categories-list">
+              {usedCategories.map((cat) => {
+                const st = getCategoryStyle(categoryStyles, cat);
+                const count = sessions.filter((s) => s.category === cat).length;
+                return (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setEditingCategory(cat)}
+                    style={styles.catRow}
+                    testID={`cat-row-${cat}`}
+                  >
+                    <View style={[styles.catIcon, { backgroundColor: st.color }]}>
+                      <MaterialCommunityIcons name={st.icon as any} size={16} color="#fff" />
+                    </View>
+                    <Text style={styles.catName}>{cat}</Text>
+                    <Text style={styles.catCount}>{count}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
         </View>
 
         <View style={styles.sectionDivider} />
@@ -252,8 +268,15 @@ const styles = StyleSheet.create({
   cellDot: { width: 5, height: 5, borderRadius: 3 },
 
   section: { paddingTop: spacing.xl, paddingBottom: spacing.md },
-  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingHorizontal: spacing.lg, marginBottom: spacing.md },
+  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: spacing.lg, marginBottom: spacing.md },
+  sectionHeadLeft: { flexDirection: "row", alignItems: "center", gap: 6 },
   sectionLabel: { fontSize: 11, letterSpacing: 1.6, fontWeight: "800", color: colors.inkMute },
+  sectionCount: {
+    marginLeft: 6,
+    fontSize: 11, fontWeight: "800", color: colors.inkMute,
+    backgroundColor: colors.hairline, paddingHorizontal: 6, paddingVertical: 1,
+    minWidth: 20, textAlign: "center",
+  },
   sectionHint: { fontSize: 11, color: colors.inkMute, fontStyle: "italic" },
   catList: {
     marginHorizontal: spacing.lg,
