@@ -48,8 +48,6 @@ export default function Overview() {
       : `${first.category} · ${first.durationMin}min`
     : "Rest day";
 
-  const heroKcal = first ? estimateKcalRange(first, profile, numbers) : null;
-
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StickyHeader
@@ -66,21 +64,12 @@ export default function Overview() {
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 80 }} testID="overview-scroll">
         <View style={styles.hero}>
-          {heroKcal ? (
+          {first ? (
             <>
-              <Text style={styles.heroKcal} testID="hero-kcal">
-                {heroKcal[0]}–{heroKcal[1]} <Text style={styles.heroKcalUnit}>kcal</Text>
-              </Text>
-              <View style={styles.calloutRow}>
-                <View style={styles.calloutBar} />
-                <Text style={styles.calloutText}>
-                  Additive to your tracked baseline — not a full calorie total.
-                </Text>
-              </View>
-              {first?.note ? <Text style={styles.noteText}>{first.note}</Text> : null}
+              {first.note ? <Text style={styles.noteText}>{first.note}</Text> : null}
               <Pressable
                 testID="remove-today-btn"
-                onPress={() => first && removeSession(first.id)}
+                onPress={() => removeSession(first.id)}
                 style={styles.linkBtn}
               >
                 <Text style={styles.linkBtnText}>Remove today's session</Text>
