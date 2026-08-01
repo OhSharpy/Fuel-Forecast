@@ -210,6 +210,7 @@ interface StoreState {
   categoryStyles: Record<string, CategoryStyle>;
   categoryLists: CategoryLists;
   addSession: (s: Omit<Session, "id">) => Promise<void>;
+  updateSession: (id: string, patch: Partial<Omit<Session, "id">>) => Promise<void>;
   removeSession: (id: string) => Promise<void>;
   updateProfile: (p: Partial<Profile>) => Promise<void>;
   updateNumbers: (n: Partial<PersonalNumbers>) => Promise<void>;
@@ -250,6 +251,11 @@ export const useStore = create<StoreState>((set, get) => ({
   addSession: async (s) => {
     const id = "s_" + Math.random().toString(36).slice(2, 9);
     const next = [...get().sessions, { ...s, id }];
+    set({ sessions: next });
+    await AsyncStorage.setItem(KEY_SESSIONS, JSON.stringify(next));
+  },
+  updateSession: async (id, patch) => {
+    const next = get().sessions.map((s) => (s.id === id ? { ...s, ...patch } : s));
     set({ sessions: next });
     await AsyncStorage.setItem(KEY_SESSIONS, JSON.stringify(next));
   },

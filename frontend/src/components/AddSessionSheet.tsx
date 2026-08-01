@@ -9,15 +9,21 @@ import { ActivityType, Session, useStore } from "@/src/store";
 
 interface Props {
   visible: boolean;
-  dateISO: string | null;
+  dateISO: string | null;              // for creating a new session
+  editing?: Session | null;            // when set, sheet operates in edit mode
   onClose: () => void;
 }
 
-export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
+export default function AddSessionSheet({ visible, dateISO, editing, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const addSession = useStore((s) => s.addSession);
+  const updateSession = useStore((s) => s.updateSession);
+  const removeSession = useStore((s) => s.removeSession);
   const categoryLists = useStore((s) => s.categoryLists);
   const addCustomCategory = useStore((s) => s.addCustomCategory);
+
+  const isEditing = !!editing;
+  const effectiveDate = editing?.date ?? dateISO ?? "";
 
   const [type, setType] = useState<ActivityType>("run");
   const [category, setCategory] = useState<string>("");
@@ -29,45 +35,57 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
 
   const presetsForType = categoryLists[type] ?? [];
 
+  // Populate fields when the sheet opens
   useEffect(() => {
-    if (visible) {
+    if (!visible) return;
+    if (editing) {
+      setType(editing.type);
+      setCategory(editing.category);
+      setDistance(editing.distanceKm != null ? String(editing.distanceKm) : "");
+      setDuration(editing.durationMin != null ? String(editing.durationMin) : "");
+      setNote(editing.note ?? "");
+    } else {
       setType("run");
       setCategory(categoryLists.run[0] ?? "");
       setDistance(""); setDuration("");
       setNote("");
-      setShowNewInput(false);
-      setNewName("");
     }
-    // Intentionally exclude categoryLists so newly-added categories don't reset selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
-
-  // Reset category only when the TYPE changes.
-  useEffect(() => {
-    setCategory(categoryLists[type][0] ?? "");
     setShowNewInput(false);
     setNewName("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type]);
+  }, [visible, editing]);
+
+  // Reset category ONLY when the user manually switches type inside the sheet
+  const changeType = (t: ActivityType) => {
+    if (t === type) return;
+    setType(t);
+    setCategory(categoryLists[t][0] ?? "");
+    setShowNewInput(false);
+    setNewName("");
+  };
 
   const canSave = useMemo(() => {
-    if (!dateISO) return false;
+    if (!effectiveDate) return false;
     if (!category) return false;
     return type === "run" ? Number(distance) > 0 : Number(duration) > 0;
-  }, [type, distance, duration, dateISO, category]);
+  }, [type, distance, duration, effectiveDate, category]);
 
   const save = async () => {
-    if (!canSave || !dateISO) return;
-    const payload: Omit<Session, "id"> = {
-      date: dateISO,
+    if (!canSave) return;
+    const patch = {
+      date: effectiveDate,
       type,
       category,
-      effort: "moderate", // effort UI removed; keep a sensible default for kcal calc
+      effort: (editing?.effort ?? "moderate") as Session["effort"],
       note: note || undefined,
       distanceKm: type === "run" ? Number(distance) : undefined,
       durationMin: type === "strength" ? Number(duration) : undefined,
     };
-    await addSession(payload);
+    if (isEditing && editing) {
+      await updateSession(editing.id, patch);
+    } else {
+      await addSession(patch as Omit<Session, "id">);
+    }
     onClose();
   };
 
@@ -80,6 +98,12 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
     setShowNewInput(false);
   };
 
+  const handleDelete = async () => {
+    if (!editing) return;
+    await removeSession(editing.id);
+    onClose();
+  };
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} testID="sheet-backdrop" />
@@ -87,15 +111,15 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.md }]} testID="add-session-sheet">
           <View style={styles.grab} />
           <ScrollView contentContainerStyle={{ paddingBottom: spacing.md }} keyboardShouldPersistTaps="handled">
-            <Text style={styles.eyebrow}>NEW SESSION</Text>
-            <Text style={styles.title}>{dateISO ?? ""}</Text>
+            <Text style={styles.eyebrow}>{isEditing ? "EDIT SESSION" : "NEW SESSION"}</Text>
+            <Text style={styles.title}>{effectiveDate}</Text>
 
             <Text style={styles.label}>Type</Text>
             <View style={styles.segRow} testID="type-toggle">
               {(["run","strength"] as ActivityType[]).map((t) => (
                 <Pressable
                   key={t}
-                  onPress={() => setType(t)}
+                  onPress={() => changeType(t)}
                   style={[styles.seg, type === t && styles.segActive]}
                   testID={`type-${t}`}
                 >
@@ -198,6 +222,13 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
               multiline
             />
 
+            {isEditing && (
+              <Pressable onPress={handleDelete} style={styles.deleteRow} testID="delete-session-btn">
+                <MaterialCommunityIcons name="trash-can-outline" size={16} color={colors.accent} />
+                <Text style={styles.deleteLabel}>Delete session</Text>
+              </Pressable>
+            )}
+
             <View style={styles.actions}>
               <Pressable onPress={onClose} testID="cancel-btn" style={styles.cancelBtn}>
                 <Text style={styles.cancelLabel}>Cancel</Text>
@@ -208,7 +239,7 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
                 disabled={!canSave}
                 style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
               >
-                <Text style={styles.saveLabel}>Save session</Text>
+                <Text style={styles.saveLabel}>{isEditing ? "Save changes" : "Save session"}</Text>
               </Pressable>
             </View>
           </ScrollView>
@@ -258,7 +289,13 @@ const styles = StyleSheet.create({
   newRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
   newBtn: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.ink, alignItems: "center", justifyContent: "center" },
   newBtnLabel: { color: colors.surface, fontWeight: "800", fontSize: 12, letterSpacing: 1 },
-  actions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xl },
+  deleteRow: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    marginTop: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  deleteLabel: { fontSize: 13, fontWeight: "700", color: colors.accent },
+  actions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
   cancelBtn: { flex: 1, paddingVertical: 14, borderWidth: 1, borderColor: colors.hairline, alignItems: "center" },
   cancelLabel: { fontSize: 13, letterSpacing: 1.2, fontWeight: "700", color: colors.ink },
   saveBtn: { flex: 2, paddingVertical: 14, backgroundColor: colors.ink, alignItems: "center" },

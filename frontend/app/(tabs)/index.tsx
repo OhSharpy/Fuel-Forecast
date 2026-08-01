@@ -20,6 +20,7 @@ export default function Overview() {
   const removeSession = useStore((s) => s.removeSession);
 
   const [sheetDate, setSheetDate] = useState<string | null>(null);
+  const [editingSession, setEditingSession] = useState<Session | null>(null);
   const [weekIndex, setWeekIndex] = useState(0); // 0 = this week, 1 = next week
   const weekPagerRef = useRef<ScrollView | null>(null);
   const currentWeekStripRef = useRef<ScrollView | null>(null);
@@ -110,7 +111,11 @@ export default function Overview() {
                     onDelete={() => removeSession(s.id)}
                     testID={`today-swipe-${s.id}`}
                   >
-                    <View style={styles.todayRow} testID={`today-row-${s.id}`}>
+                    <Pressable
+                      onPress={() => setEditingSession(s)}
+                      style={styles.todayRow}
+                      testID={`today-row-${s.id}`}
+                    >
                       <View style={[styles.todayIcon, { backgroundColor: st.color }]}>
                         <MaterialCommunityIcons name={st.icon as any} size={20} color="#fff" />
                       </View>
@@ -128,7 +133,7 @@ export default function Overview() {
                         </Text>
                         <Text style={styles.todayRowUnit}>{s.type === "run" ? "km" : "min"}</Text>
                       </View>
-                    </View>
+                    </Pressable>
                   </SwipeableSession>
                 );
               })}
