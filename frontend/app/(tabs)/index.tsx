@@ -58,19 +58,13 @@ export default function Overview() {
   };
 
   const todaysSessions = byDate[iso(today)] ?? [];
-  const first = todaysSessions[0];
-
-  const heroTitle = first
-    ? first.type === "run"
-      ? `${first.category} run · ${first.distanceKm}km`
-      : `${first.category} · ${first.durationMin}min`
-    : "Rest day";
+  const todayKcal = dayKcalDisplay(todaysSessions, profile, numbers);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StickyHeader
-        eyebrow={`TODAY · ${shortDayName(today)} ${today.getDate()}`}
-        title={heroTitle}
+        eyebrow={`${shortDayName(today)} · ${today.getDate()} ${today.toLocaleString("default", { month: "short" }).toUpperCase()}`}
+        title="Today"
         right={
           numbers.personalized ? (
             <View style={styles.badge} testID="personalized-badge">
@@ -81,29 +75,73 @@ export default function Overview() {
       />
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 80 }} testID="overview-scroll">
-        <View style={styles.hero}>
-          {first ? (
-            <>
-              {first.note ? <Text style={styles.noteText}>{first.note}</Text> : null}
-              <Pressable
-                testID="remove-today-btn"
-                onPress={() => removeSession(first.id)}
-                style={styles.linkBtn}
-              >
-                <Text style={styles.linkBtnText}>Remove today's session</Text>
-              </Pressable>
-            </>
+        {/* Today session list — cleaner, supports multiple sessions */}
+        <View style={styles.todayBlock}>
+          <View style={styles.todayHead}>
+            <Text style={styles.todayCount}>
+              {todaysSessions.length === 0
+                ? "REST DAY"
+                : `${todaysSessions.length} SESSION${todaysSessions.length > 1 ? "S" : ""}`}
+            </Text>
+            {todayKcal && (
+              <View style={styles.todayKcalWrap} testID="today-kcal">
+                <Text style={styles.todayKcalValue}>{todayKcal.value}</Text>
+                <Text style={styles.todayKcalLabel}>{todayKcal.label} KCAL</Text>
+              </View>
+            )}
+          </View>
+
+          {todaysSessions.length === 0 ? (
+            <Pressable
+              testID="add-today-btn"
+              onPress={() => setSheetDate(iso(today))}
+              style={styles.emptyCta}
+            >
+              <MaterialCommunityIcons name="plus" size={18} color={colors.accent} />
+              <Text style={styles.emptyCtaLabel}>Add today's session</Text>
+            </Pressable>
           ) : (
-            <>
-              <Text style={styles.restText}>No session planned</Text>
+            <View testID="today-sessions">
+              {todaysSessions.map((s) => {
+                const st = getCategoryStyle(categoryStyles, s.category);
+                return (
+                  <SwipeableSession
+                    key={s.id}
+                    onDelete={() => removeSession(s.id)}
+                    testID={`today-swipe-${s.id}`}
+                  >
+                    <View style={styles.todayRow} testID={`today-row-${s.id}`}>
+                      <View style={[styles.todayIcon, { backgroundColor: st.color }]}>
+                        <MaterialCommunityIcons name={st.icon as any} size={20} color="#fff" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.todayRowTitle}>
+                          {s.type === "run" ? "Run" : "Strength"}
+                          <Text style={styles.todayRowDivider}>  ·  </Text>
+                          <Text style={[styles.todayRowCategory, { color: st.color }]}>{s.category}</Text>
+                        </Text>
+                        {s.note ? <Text style={styles.todayRowNote}>{s.note}</Text> : null}
+                      </View>
+                      <View style={styles.todayRowRight}>
+                        <Text style={styles.todayRowValue}>
+                          {s.type === "run" ? `${s.distanceKm}` : `${s.durationMin}`}
+                        </Text>
+                        <Text style={styles.todayRowUnit}>{s.type === "run" ? "km" : "min"}</Text>
+                      </View>
+                    </View>
+                  </SwipeableSession>
+                );
+              })}
+
               <Pressable
-                testID="add-today-btn"
+                testID="add-another-today-btn"
                 onPress={() => setSheetDate(iso(today))}
-                style={styles.addTodayBtn}
+                style={styles.addAnother}
               >
-                <Text style={styles.addTodayLabel}>+ Add today's session</Text>
+                <MaterialCommunityIcons name="plus" size={16} color={colors.accent} />
+                <Text style={styles.addAnotherLabel}>Add another session</Text>
               </Pressable>
-            </>
+            </View>
           )}
         </View>
 
@@ -261,6 +299,52 @@ const styles = StyleSheet.create({
     fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
   },
   heroKcalUnit: { fontSize: 16, fontWeight: "700", color: colors.inkSoft },
+
+  // Today block — replaces the single-session hero
+  todayBlock: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xl },
+  todayHead: {
+    flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between",
+    marginBottom: spacing.md,
+  },
+  todayCount: { fontSize: 11, letterSpacing: 1.6, fontWeight: "800", color: colors.inkMute, paddingTop: 4 },
+  todayKcalWrap: { alignItems: "flex-end" },
+  todayKcalValue: {
+    fontSize: 30, fontWeight: "800", color: colors.ink, letterSpacing: -0.5, lineHeight: 32,
+    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
+  },
+  todayKcalLabel: { fontSize: 10, letterSpacing: 1.4, fontWeight: "800", color: colors.inkMute, marginTop: 2 },
+  todayRow: {
+    flexDirection: "row", alignItems: "center", gap: spacing.md,
+    paddingVertical: spacing.md,
+    borderTopWidth: 1, borderTopColor: colors.hairline,
+    backgroundColor: colors.bg,
+  },
+  todayIcon: {
+    width: 40, height: 40, borderRadius: 20,
+    alignItems: "center", justifyContent: "center",
+  },
+  todayRowTitle: { fontSize: 16, fontWeight: "800", color: colors.ink },
+  todayRowDivider: { color: colors.hairline, fontWeight: "400" },
+  todayRowCategory: { fontSize: 16, fontWeight: "800" },
+  todayRowNote: { fontSize: 12, color: colors.inkMute, marginTop: 2 },
+  todayRowRight: { alignItems: "flex-end" },
+  todayRowValue: {
+    fontSize: 22, fontWeight: "800", color: colors.ink,
+    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
+  },
+  todayRowUnit: { fontSize: 11, letterSpacing: 1.2, fontWeight: "700", color: colors.inkMute },
+  emptyCta: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    borderTopWidth: 1, borderTopColor: colors.hairline,
+    paddingVertical: spacing.lg,
+  },
+  emptyCtaLabel: { fontSize: 15, fontWeight: "700", color: colors.accent },
+  addAnother: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    borderTopWidth: 1, borderTopColor: colors.hairline,
+    paddingVertical: spacing.md,
+  },
+  addAnotherLabel: { fontSize: 13, fontWeight: "700", color: colors.accent },
   calloutRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md, alignItems: "stretch" },
   calloutBar: { width: 3, backgroundColor: colors.accent },
   calloutText: { flex: 1, fontSize: 13, color: colors.inkSoft, lineHeight: 18 },
