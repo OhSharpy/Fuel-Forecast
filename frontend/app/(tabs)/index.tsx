@@ -37,7 +37,8 @@ export default function Overview() {
   const heroKcal = first ? estimateKcalRange(first, profile, numbers) : null;
 
   // Weekly total
-  const weekTotal = useMemo(() => {
+  // Weekly kcal totals — retained internally in case we surface it elsewhere later
+  const _weekTotal = useMemo(() => {
     let lo = 0, hi = 0;
     for (const d of days) {
       for (const s of byDate[iso(d)] ?? []) {
@@ -102,13 +103,6 @@ export default function Overview() {
 
         {/* This Week */}
         <View style={styles.section}>
-          <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>This week</Text>
-            <Text style={styles.sectionMeta}>
-              {weekTotal.lo}–{weekTotal.hi} kcal
-            </Text>
-          </View>
-
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
