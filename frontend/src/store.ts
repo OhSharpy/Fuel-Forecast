@@ -45,6 +45,7 @@ export interface Profile {
   age: number;
   sex: "M" | "F";
   bmr?: number; // kcal/day, optional — user can enter from their watch
+  includeBmrInTotals?: boolean; // display preference for daily totals in Overview/Calendar
 }
 
 export interface PersonalNumbers {
@@ -132,6 +133,22 @@ export function estimateKcalRange(session: Session, profile: Profile, numbers: P
   const per10 = numbers.personalized ? numbers.kcalPer10minGym : KCAL_STRENGTH_PER_MIN(profile.weightKg) * 10;
   const base = (per10 / 10) * (session.durationMin ?? 0);
   return [Math.round(base * lo), Math.round(base * hi)];
+}
+
+// Daily total including BMR, when the user has opted in AND set a BMR.
+// Returns null when the total shouldn't be shown.
+export function dailyTotalKcal(
+  daySessions: Session[],
+  profile: Profile,
+  numbers: PersonalNumbers,
+): number | null {
+  if (!profile.includeBmrInTotals || !profile.bmr) return null;
+  let mid = 0;
+  for (const s of daySessions) {
+    const [lo, hi] = estimateKcalRange(s, profile, numbers);
+    mid += (lo + hi) / 2;
+  }
+  return Math.round(profile.bmr + mid);
 }
 
 // ---------- defaults / seed ----------

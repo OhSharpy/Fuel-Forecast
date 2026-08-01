@@ -123,6 +123,35 @@ export default function FuelTab() {
             />
           </View>
 
+          {/* Daily-total toggle — only meaningful once BMR is set */}
+          <View style={styles.toggleRow} testID="bmr-toggle-row">
+            <View style={{ flex: 1 }}>
+              <Text style={styles.toggleTitle}>Include BMR in daily totals</Text>
+              <Text style={styles.toggleHint}>
+                {profile.bmr
+                  ? "Show BMR + predicted exercise kcal on every day box."
+                  : "Set your BMR above to enable."}
+              </Text>
+            </View>
+            <Pressable
+              testID="bmr-toggle"
+              disabled={!profile.bmr}
+              onPress={() => updateProfile({ includeBmrInTotals: !profile.includeBmrInTotals })}
+              style={[
+                styles.toggle,
+                profile.includeBmrInTotals && styles.toggleOn,
+                !profile.bmr && styles.toggleDisabled,
+              ]}
+            >
+              <View
+                style={[
+                  styles.toggleKnob,
+                  profile.includeBmrInTotals && styles.toggleKnobOn,
+                ]}
+              />
+            </Pressable>
+          </View>
+
           {edit && (
             <View style={styles.editBlock}>
               <View style={styles.editRow}>
@@ -328,6 +357,27 @@ const styles = StyleSheet.create({
   editBlock: { marginTop: spacing.md },
   editRow: { flexDirection: "row", gap: spacing.sm },
   editHalf: { flex: 1 },
+
+  toggleRow: {
+    flexDirection: "row", alignItems: "center", gap: spacing.md,
+    marginTop: spacing.md,
+    paddingVertical: spacing.md,
+    borderTopWidth: 1, borderTopColor: colors.hairline,
+  },
+  toggleTitle: { fontSize: 14, fontWeight: "700", color: colors.ink },
+  toggleHint: { fontSize: 12, color: colors.inkMute, marginTop: 2, lineHeight: 16 },
+  toggle: {
+    width: 46, height: 26, borderRadius: 13,
+    backgroundColor: colors.hairline,
+    padding: 3, justifyContent: "center",
+  },
+  toggleOn: { backgroundColor: colors.accent },
+  toggleDisabled: { opacity: 0.4 },
+  toggleKnob: {
+    width: 20, height: 20, borderRadius: 10,
+    backgroundColor: colors.surface,
+  },
+  toggleKnobOn: { transform: [{ translateX: 20 }] },
 
   segRow: { flexDirection: "row", gap: spacing.sm },
   seg: { flex: 1, borderWidth: 1, borderColor: colors.hairline, paddingVertical: 12, alignItems: "center", backgroundColor: colors.surface },

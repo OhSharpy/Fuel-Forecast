@@ -6,7 +6,7 @@ import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
 import CategoryStyleSheet from "@/src/components/CategoryStyleSheet";
 import { colors, spacing } from "@/src/theme";
-import { estimateKcalRange, getCategoryStyle, Session, useStore } from "@/src/store";
+import { estimateKcalRange, getCategoryStyle, dailyTotalKcal, Session, useStore } from "@/src/store";
 import { iso, isSameDay, isSameMonth, monthMatrix, monthName } from "@/src/date-utils";
 
 const WEEK_LABELS = ["M","T","W","T","F","S","S"];
@@ -102,13 +102,14 @@ export default function CalendarTab() {
             const outside = !isSameMonth(d, anchor);
             const isToday = isSameDay(d, new Date());
             const isSelected = isSameDay(d, selected);
+            const dayTotal = dailyTotalKcal(sess, profile, numbers);
             return (
               <Pressable
                 key={idx}
                 onPress={() => setSelected(d)}
                 style={[
                   styles.cell,
-                  { width: cellSize, height: cellSize + 6 },
+                  { width: cellSize, height: cellSize + 10 },
                 ]}
                 testID={`cal-day-${dISO}`}
               >
@@ -135,6 +136,11 @@ export default function CalendarTab() {
                     );
                   })}
                 </View>
+                {dayTotal !== null && !outside && (
+                  <Text style={styles.cellTotal} testID={`cell-total-${dISO}`}>
+                    {dayTotal}
+                  </Text>
+                )}
               </Pressable>
             );
           })}
@@ -249,7 +255,7 @@ const styles = StyleSheet.create({
   weekLabel: { fontSize: 10, letterSpacing: 1.4, fontWeight: "700", color: colors.inkMute },
 
   grid: { flexDirection: "row", flexWrap: "wrap", paddingTop: spacing.sm },
-  cell: { alignItems: "center", justifyContent: "flex-start", paddingTop: 4 },
+  cell: { alignItems: "center", justifyContent: "flex-start", paddingTop: 4, position: "relative" },
   dateWrap: {
     width: 28, height: 28, borderRadius: 14,
     alignItems: "center", justifyContent: "center",
@@ -266,6 +272,15 @@ const styles = StyleSheet.create({
   cellDateSelected: { color: colors.surface, fontWeight: "800" },
   cellDotsRow: { flexDirection: "row", gap: 3, marginTop: 4, height: 6, alignItems: "center" },
   cellDot: { width: 5, height: 5, borderRadius: 3 },
+  cellTotal: {
+    position: "absolute",
+    right: 2,
+    bottom: 2,
+    fontSize: 9,
+    fontWeight: "800",
+    color: colors.inkSoft,
+    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
+  },
 
   section: { paddingTop: spacing.xl, paddingBottom: spacing.md },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: spacing.lg, marginBottom: spacing.md },

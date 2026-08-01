@@ -5,7 +5,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
 import { colors, spacing } from "@/src/theme";
-import { estimateKcalRange, getCategoryStyle, Session, useStore } from "@/src/store";
+import { estimateKcalRange, getCategoryStyle, dailyTotalKcal, Session, useStore } from "@/src/store";
 import { addDays, iso, isSameDay, shortDayName, weekDays } from "@/src/date-utils";
 
 const today = new Date();
@@ -139,6 +139,7 @@ export default function Overview() {
                     const dISO = iso(d);
                     const sess = byDate[dISO] ?? [];
                     const isToday = isSameDay(d, today);
+                    const dayTotal = dailyTotalKcal(sess, profile, numbers);
                     return (
                       <Pressable
                         key={dISO}
@@ -184,6 +185,12 @@ export default function Overview() {
                               })}
                             </View>
                             <Text style={styles.addLineTextSmall}>+ Add another</Text>
+                          </View>
+                        )}
+                        {dayTotal !== null && (
+                          <View style={styles.dayTotal} testID={`day-total-${dISO}`}>
+                            <Text style={styles.dayTotalLabel}>TOTAL</Text>
+                            <Text style={styles.dayTotalValue}>{dayTotal}</Text>
                           </View>
                         )}
                       </Pressable>
@@ -281,11 +288,13 @@ const styles = StyleSheet.create({
 
   dayCard: {
     width: 148,
-    minHeight: 168,
+    minHeight: 180,
     borderWidth: 1,
     borderColor: colors.hairline,
     padding: spacing.md,
+    paddingBottom: 28,
     backgroundColor: colors.surface,
+    position: "relative",
   },
   dayCardActive: { borderColor: colors.accent, borderWidth: 2 },
   dayLabel: { fontSize: 10, letterSpacing: 1.4, fontWeight: "700", color: colors.inkMute, marginBottom: spacing.sm },
@@ -299,6 +308,25 @@ const styles = StyleSheet.create({
   dayType: { fontSize: 14, fontWeight: "800", color: colors.ink },
   dayCategory: { fontSize: 12, marginTop: 2, fontWeight: "700" },
   daySub: { fontSize: 12, color: colors.inkSoft, marginTop: 2 },
+
+  dayTotal: {
+    position: "absolute",
+    right: 8,
+    bottom: 6,
+    alignItems: "flex-end",
+  },
+  dayTotalLabel: {
+    fontSize: 8,
+    letterSpacing: 1,
+    fontWeight: "800",
+    color: colors.inkMute,
+  },
+  dayTotalValue: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.ink,
+    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
+  },
   dayKcal: { fontSize: 12, color: colors.accent, marginTop: 4, fontWeight: "700" },
 
   badge: { borderWidth: 1, borderColor: colors.accent, paddingHorizontal: spacing.sm, paddingVertical: 4, backgroundColor: colors.accentSoft },
