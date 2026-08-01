@@ -93,7 +93,7 @@ export default function CalendarTab() {
                 onPress={() => setSelected(d)}
                 style={[
                   styles.cell,
-                  { width: cellSize, height: cellSize },
+                  { width: cellSize, minHeight: cellSize + 18 },
                   isSelected && styles.cellSelected,
                 ]}
                 testID={`cal-day-${dISO}`}
@@ -103,16 +103,24 @@ export default function CalendarTab() {
                   outside && styles.cellDateOutside,
                   isToday && styles.cellDateToday,
                 ]}>{d.getDate()}</Text>
-                <View style={styles.dotsRow}>
-                  {sess.slice(0,3).map((s) => (
-                    <View
-                      key={s.id}
-                      style={[
-                        styles.dot,
-                        { backgroundColor: s.type === "run" ? colors.accent : colors.ink },
-                      ]}
-                    />
-                  ))}
+                <View style={styles.cellSessions}>
+                  {sess.slice(0, 2).map((s) => {
+                    const isRun = s.type === "run";
+                    const label = isRun ? `${s.distanceKm}k` : `${s.durationMin}m`;
+                    return (
+                      <View
+                        key={s.id}
+                        style={[styles.pill, isRun ? styles.pillRun : styles.pillStrength]}
+                      >
+                        <Text style={[styles.pillText, isRun ? styles.pillTextRun : styles.pillTextStrength]} numberOfLines={1}>
+                          {label}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                  {sess.length > 2 && (
+                    <Text style={styles.moreText}>+{sess.length - 2}</Text>
+                  )}
                 </View>
               </Pressable>
             );
@@ -121,12 +129,16 @@ export default function CalendarTab() {
 
         <View style={styles.legend}>
           <View style={styles.legendItem}>
-            <View style={[styles.dot, { backgroundColor: colors.accent }]} />
-            <Text style={styles.legendText}>Run</Text>
+            <View style={[styles.legendPill, styles.pillRun]}>
+              <Text style={[styles.legendPillText, styles.pillTextRun]}>10k</Text>
+            </View>
+            <Text style={styles.legendText}>Run (km)</Text>
           </View>
           <View style={styles.legendItem}>
-            <View style={[styles.dot, { backgroundColor: colors.ink }]} />
-            <Text style={styles.legendText}>Strength</Text>
+            <View style={[styles.legendPill, styles.pillStrength]}>
+              <Text style={[styles.legendPillText, styles.pillTextStrength]}>45m</Text>
+            </View>
+            <Text style={styles.legendText}>Strength (min)</Text>
           </View>
         </View>
 
@@ -185,17 +197,30 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap" },
   cell: {
     borderRightWidth: 1, borderBottomWidth: 1, borderColor: colors.hairline,
-    padding: 6,
+    padding: 4,
   },
   cellSelected: { backgroundColor: colors.accentSoft, borderColor: colors.accent, borderWidth: 2 },
-  cellDate: { fontSize: 13, color: colors.ink, fontWeight: "700" },
+  cellDate: { fontSize: 12, color: colors.ink, fontWeight: "700" },
   cellDateOutside: { color: colors.hairline },
   cellDateToday: { color: colors.accent },
-  dotsRow: { flexDirection: "row", gap: 3, marginTop: "auto" },
-  dot: { width: 5, height: 5, borderRadius: 3 },
+  cellSessions: { marginTop: "auto", gap: 2, alignItems: "flex-start" },
+  pill: {
+    paddingHorizontal: 4, paddingVertical: 1,
+    borderWidth: 1,
+    minWidth: 24,
+    alignItems: "center",
+  },
+  pillRun: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  pillStrength: { borderColor: colors.ink, backgroundColor: colors.surface },
+  pillText: { fontSize: 9, fontWeight: "800", letterSpacing: 0.2 },
+  pillTextRun: { color: colors.accent },
+  pillTextStrength: { color: colors.ink },
+  moreText: { fontSize: 9, fontWeight: "700", color: colors.inkMute },
 
   legend: { flexDirection: "row", gap: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
+  legendPill: { paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1 },
+  legendPillText: { fontSize: 9, fontWeight: "800" },
   legendText: { fontSize: 12, color: colors.inkSoft },
 
   sectionDivider: { height: 1, backgroundColor: colors.hairlineStrong, marginTop: spacing.sm },
