@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
+import SwipeableSession from "@/src/components/SwipeableSession";
 import { colors, spacing } from "@/src/theme";
 import { estimateKcalRange, getCategoryStyle, dayKcalDisplay, Session, useStore } from "@/src/store";
 import { addDays, iso, isSameDay, shortDayName, weekDays } from "@/src/date-utils";
@@ -152,22 +153,29 @@ export default function Overview() {
                               {sess.map((s) => {
                                 const st = getCategoryStyle(categoryStyles, s.category);
                                 return (
-                                  <View key={s.id} style={{ marginBottom: 8 }}>
-                                    <View style={styles.dayHead}>
-                                      <View style={[styles.dayIcon, { backgroundColor: st.color }]}>
-                                        <MaterialCommunityIcons name={st.icon as any} size={12} color="#fff" />
+                                  <SwipeableSession
+                                    key={s.id}
+                                    onDelete={() => removeSession(s.id)}
+                                    compact
+                                    testID={`week-swipe-${s.id}`}
+                                  >
+                                    <View style={styles.sessionBlock}>
+                                      <View style={styles.dayHead}>
+                                        <View style={[styles.dayIcon, { backgroundColor: st.color }]}>
+                                          <MaterialCommunityIcons name={st.icon as any} size={12} color="#fff" />
+                                        </View>
+                                        <Text style={styles.dayType}>
+                                          {s.type === "run" ? "Run" : "Strength"}
+                                        </Text>
                                       </View>
-                                      <Text style={styles.dayType}>
-                                        {s.type === "run" ? "Run" : "Strength"}
+                                      <Text style={[styles.dayCategory, { color: st.color }]}>{s.category}</Text>
+                                      <Text style={styles.daySub}>
+                                        {s.type === "run"
+                                          ? `${s.distanceKm} km`
+                                          : `${s.durationMin} min`}
                                       </Text>
                                     </View>
-                                    <Text style={[styles.dayCategory, { color: st.color }]}>{s.category}</Text>
-                                    <Text style={styles.daySub}>
-                                      {s.type === "run"
-                                        ? `${s.distanceKm} km`
-                                        : `${s.durationMin} min`}
-                                    </Text>
-                                  </View>
+                                  </SwipeableSession>
                                 );
                               })}
                             </View>
@@ -295,6 +303,7 @@ const styles = StyleSheet.create({
   dayType: { fontSize: 14, fontWeight: "800", color: colors.ink },
   dayCategory: { fontSize: 12, marginTop: 2, fontWeight: "700" },
   daySub: { fontSize: 12, color: colors.inkSoft, marginTop: 2 },
+  sessionBlock: { marginBottom: 8, backgroundColor: colors.surface },
 
   dayTotal: {
     position: "absolute",

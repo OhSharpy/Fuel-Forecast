@@ -5,6 +5,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
 import CategoryStyleSheet from "@/src/components/CategoryStyleSheet";
+import SwipeableSession from "@/src/components/SwipeableSession";
 import { colors, spacing } from "@/src/theme";
 import { estimateKcalRange, getCategoryStyle, dayKcalDisplay, Session, useStore } from "@/src/store";
 import { iso, isSameDay, isSameMonth, monthMatrix, monthName } from "@/src/date-utils";
@@ -17,6 +18,7 @@ export default function CalendarTab() {
   const profile = useStore((s) => s.profile);
   const numbers = useStore((s) => s.numbers);
   const categoryStyles = useStore((s) => s.categoryStyles);
+  const removeSession = useStore((s) => s.removeSession);
 
   const [anchor, setAnchor] = useState(new Date());
   const [sheetDate, setSheetDate] = useState<string | null>(null);
@@ -203,19 +205,25 @@ export default function CalendarTab() {
             const [lo, hi] = estimateKcalRange(s, profile, numbers);
             const st = getCategoryStyle(categoryStyles, s.category);
             return (
-              <View key={s.id} style={styles.detailCard} testID={`detail-${s.id}`}>
-                <View style={[styles.detailIcon, { backgroundColor: st.color }]}>
-                  <MaterialCommunityIcons name={st.icon as any} size={18} color="#fff" />
+              <SwipeableSession
+                key={s.id}
+                onDelete={() => removeSession(s.id)}
+                testID={`swipe-${s.id}`}
+              >
+                <View style={styles.detailCard} testID={`detail-${s.id}`}>
+                  <View style={[styles.detailIcon, { backgroundColor: st.color }]}>
+                    <MaterialCommunityIcons name={st.icon as any} size={18} color="#fff" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.detailType}>
+                      {s.type === "run" ? "Run" : "Strength"} · {s.type === "run" ? `${s.distanceKm} km` : `${s.durationMin} min`}
+                    </Text>
+                    <Text style={[styles.detailCategory, { color: st.color }]}>{s.category}</Text>
+                    {s.note ? <Text style={styles.detailSub}>{s.note}</Text> : null}
+                    <Text style={styles.detailKcal}>{lo}–{hi} kcal</Text>
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.detailType}>
-                    {s.type === "run" ? "Run" : "Strength"} · {s.type === "run" ? `${s.distanceKm} km` : `${s.durationMin} min`}
-                  </Text>
-                  <Text style={[styles.detailCategory, { color: st.color }]}>{s.category}</Text>
-                  {s.note ? <Text style={styles.detailSub}>{s.note}</Text> : null}
-                  <Text style={styles.detailKcal}>{lo}–{hi} kcal</Text>
-                </View>
-              </View>
+              </SwipeableSession>
             );
           })}
 
