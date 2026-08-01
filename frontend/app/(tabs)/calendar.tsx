@@ -158,7 +158,8 @@ export default function CalendarTab() {
                 <Text style={styles.detailType}>
                   {s.type === "run" ? "Run" : "Strength"} · {s.type === "run" ? `${s.distanceKm} km` : `${s.durationMin} min`}
                 </Text>
-                <Text style={styles.detailSub}>{s.effort}{s.note ? ` · ${s.note}` : ""}</Text>
+                <Text style={styles.detailCategory}>{s.category}</Text>
+                {s.note ? <Text style={styles.detailSub}>{s.note}</Text> : null}
                 <Text style={styles.detailKcal}>{lo}–{hi} kcal</Text>
               </View>
             );
@@ -235,6 +236,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md, borderWidth: 1, borderColor: colors.hairline, padding: spacing.md, backgroundColor: colors.surface,
   },
   detailType: { fontSize: 15, fontWeight: "800", color: colors.ink },
+  detailCategory: { fontSize: 13, color: colors.accent, marginTop: 2, fontWeight: "700" },
   detailSub: { fontSize: 13, color: colors.inkSoft, marginTop: 2, textTransform: "capitalize" },
   detailKcal: { fontSize: 13, color: colors.accent, marginTop: 4, fontWeight: "700" },
 

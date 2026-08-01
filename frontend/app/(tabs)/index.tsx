@@ -30,8 +30,8 @@ export default function Overview() {
 
   const heroTitle = first
     ? first.type === "run"
-      ? `Run · ${first.distanceKm}km ${first.effort}`
-      : `Strength · ${first.durationMin}min ${first.effort}`
+      ? `${first.category} run · ${first.distanceKm}km`
+      : `${first.category} · ${first.durationMin}min`
     : "Rest day";
 
   const heroKcal = first ? estimateKcalRange(first, profile, numbers) : null;
@@ -144,10 +144,11 @@ export default function Overview() {
                             <Text style={styles.dayType}>
                               {s.type === "run" ? "Run" : "Strength"}
                             </Text>
+                            <Text style={styles.dayCategory}>{s.category}</Text>
                             <Text style={styles.daySub}>
                               {s.type === "run"
-                                ? `${s.distanceKm} km · ${s.effort}`
-                                : `${s.durationMin} min · ${s.effort}`}
+                                ? `${s.distanceKm} km`
+                                : `${s.durationMin} min`}
                             </Text>
                             <Text style={styles.dayKcal}>
                               {(() => {
@@ -252,6 +253,7 @@ const styles = StyleSheet.create({
   addLineText: { fontSize: 12, fontWeight: "700", color: colors.accent },
   addLineTextSmall: { fontSize: 11, fontWeight: "700", color: colors.accent, marginTop: spacing.sm },
   dayType: { fontSize: 14, fontWeight: "800", color: colors.ink },
+  dayCategory: { fontSize: 12, color: colors.accent, marginTop: 2, fontWeight: "700" },
   daySub: { fontSize: 12, color: colors.inkSoft, marginTop: 2 },
   dayKcal: { fontSize: 12, color: colors.accent, marginTop: 4, fontWeight: "700" },
 

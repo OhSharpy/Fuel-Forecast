@@ -4,7 +4,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, spacing } from "@/src/theme";
-import { ActivityType, Effort, Session, useStore } from "@/src/store";
+import {
+  ActivityType, Effort, Session, useStore,
+  RUN_CATEGORIES, STRENGTH_CATEGORIES, defaultEffortFor,
+} from "@/src/store";
 
 interface Props {
   visible: boolean;
@@ -19,6 +22,8 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
   const addSession = useStore((s) => s.addSession);
 
   const [type, setType] = useState<ActivityType>("run");
+  const [category, setCategory] = useState<string>("Easy");
+  const [customCategory, setCustomCategory] = useState("");
   const [distance, setDistance] = useState("");
   const [duration, setDuration] = useState("");
   const [effort, setEffort] = useState<Effort>("easy");
@@ -26,21 +31,45 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
 
   useEffect(() => {
     if (visible) {
-      setType("run"); setDistance(""); setDuration(""); setEffort("easy"); setNote("");
+      setType("run");
+      setCategory("Easy");
+      setCustomCategory("");
+      setDistance(""); setDuration("");
+      setEffort("easy");
+      setNote("");
     }
   }, [visible]);
 
+  // when type flips, reset the category defaults so effort/label stay consistent
+  useEffect(() => {
+    const nextCat = type === "run" ? "Easy" : "Push";
+    setCategory(nextCat);
+    setEffort(defaultEffortFor(type, nextCat));
+    setCustomCategory("");
+  }, [type]);
+
+  // when preset picked, auto-set effort. When Custom picked, leave effort as-is (user can adjust).
+  useEffect(() => {
+    if (category !== "Custom") setEffort(defaultEffortFor(type, category));
+  }, [category, type]);
+
+  const isCustom = category === "Custom";
+  const presets = type === "run" ? RUN_CATEGORIES : STRENGTH_CATEGORIES;
+
   const canSave = useMemo(() => {
     if (!dateISO) return false;
-    if (type === "run") return Number(distance) > 0;
-    return Number(duration) > 0;
-  }, [type, distance, duration, dateISO]);
+    const numOk = type === "run" ? Number(distance) > 0 : Number(duration) > 0;
+    const catOk = isCustom ? customCategory.trim().length > 0 : true;
+    return numOk && catOk;
+  }, [type, distance, duration, dateISO, isCustom, customCategory]);
 
   const save = async () => {
     if (!canSave || !dateISO) return;
+    const finalCategory = isCustom ? customCategory.trim() : category;
     const payload: Omit<Session, "id"> = {
       date: dateISO,
       type,
+      category: finalCategory,
       effort,
       note: note || undefined,
       distanceKm: type === "run" ? Number(distance) : undefined,
@@ -102,7 +131,41 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
               </>
             )}
 
-            <Text style={styles.label}>Effort</Text>
+            <Text style={styles.label}>Category</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+              style={{ marginHorizontal: -spacing.lg }}
+              testID="category-scroller"
+            >
+              {presets.map((c) => {
+                const active = category === c;
+                return (
+                  <Pressable
+                    key={c}
+                    onPress={() => setCategory(c)}
+                    style={[styles.chip, active && styles.chipActive]}
+                    testID={`category-${c}`}
+                  >
+                    <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>{c}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {isCustom && (
+              <TextInput
+                testID="custom-category-input"
+                value={customCategory}
+                onChangeText={setCustomCategory}
+                style={[styles.input, { marginTop: spacing.sm }]}
+                placeholder={type === "run" ? "e.g. Fartlek, Hill repeats…" : "e.g. Arms, Shoulders, Mobility…"}
+                placeholderTextColor={colors.inkMute}
+              />
+            )}
+
+            <Text style={styles.label}>{isCustom ? "Effort (kcal estimate)" : "Effort"}</Text>
             <View style={styles.segRow}>
               {effortOptions.map((e) => (
                 <Pressable
@@ -115,6 +178,9 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
                 </Pressable>
               ))}
             </View>
+            {!isCustom && (
+              <Text style={styles.hint}>Auto-set from category. Tap to override.</Text>
+            )}
 
             <Text style={styles.label}>Note (optional)</Text>
             <TextInput
@@ -148,7 +214,7 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { position: "absolute", inset: 0 as any, backgroundColor: "rgba(0,0,0,0.35)", top: 0, left: 0, right: 0, bottom: 0 },
+  backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.35)" },
   sheet: {
     marginTop: "auto",
     backgroundColor: colors.surface,
@@ -156,7 +222,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
-    maxHeight: "90%",
+    maxHeight: "92%",
   },
   grab: { alignSelf: "center", width: 42, height: 4, backgroundColor: colors.hairline, borderRadius: 2, marginBottom: spacing.md },
   eyebrow: { fontSize: 11, letterSpacing: 1.6, fontWeight: "700", color: colors.inkMute, textTransform: "uppercase" },
@@ -168,6 +234,21 @@ const styles = StyleSheet.create({
   segActive: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   segLabel: { fontSize: 11, letterSpacing: 1.4, fontWeight: "700", color: colors.inkMute },
   segLabelActive: { color: colors.accent },
+  hint: { fontSize: 11, color: colors.inkMute, marginTop: 6 },
+  chipRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: "center", height: 44 },
+  chip: {
+    flexShrink: 0,
+    height: 34,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipActive: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  chipLabel: { fontSize: 12, fontWeight: "700", color: colors.inkSoft, letterSpacing: 0.4 },
+  chipLabelActive: { color: colors.accent },
   actions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xl },
   cancelBtn: { flex: 1, paddingVertical: 14, borderWidth: 1, borderColor: colors.hairline, alignItems: "center" },
   cancelLabel: { fontSize: 13, letterSpacing: 1.2, fontWeight: "700", color: colors.ink },

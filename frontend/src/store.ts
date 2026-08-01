@@ -4,13 +4,35 @@ import { create } from "./nano-store";
 export type ActivityType = "run" | "strength";
 export type Effort = "easy" | "moderate" | "hard";
 
+// Preset categories per activity type. `Custom` unlocks the freeform text field.
+export const RUN_CATEGORIES = ["Easy", "Long", "Recovery", "Tempo", "Threshold", "Intervals", "Race", "Custom"] as const;
+export const STRENGTH_CATEGORIES = ["Push", "Pull", "Legs", "Upper", "Lower", "Full body", "Core", "Custom"] as const;
+
+// Each preset maps to a default effort multiplier so kcal still work.
+export const RUN_EFFORT: Record<string, Effort> = {
+  Easy: "easy", Long: "easy", Recovery: "easy",
+  Tempo: "moderate",
+  Threshold: "hard", Intervals: "hard", Race: "hard",
+};
+export const STRENGTH_EFFORT: Record<string, Effort> = {
+  Push: "moderate", Pull: "moderate", Upper: "moderate",
+  Legs: "hard", Lower: "hard", "Full body": "hard",
+  Core: "easy",
+};
+
+export function defaultEffortFor(type: ActivityType, category: string): Effort {
+  if (type === "run") return RUN_EFFORT[category] ?? "moderate";
+  return STRENGTH_EFFORT[category] ?? "moderate";
+}
+
 export interface Session {
   id: string;
   date: string;         // ISO yyyy-mm-dd
   type: ActivityType;
+  category: string;     // preset label OR user's freeform text
   // Run
   distanceKm?: number;
-  paceLabel?: string;   // "easy" | "moderate" | "hard" surfaced from effort
+  paceLabel?: string;
   // Strength
   durationMin?: number;
   effort: Effort;
@@ -32,7 +54,7 @@ export interface PersonalNumbers {
   rSquared: number;
 }
 
-const KEY_SESSIONS = "ff.sessions.v1";
+const KEY_SESSIONS = "ff.sessions.v2";
 const KEY_PROFILE = "ff.profile.v1";
 const KEY_NUMBERS = "ff.numbers.v1";
 
@@ -65,13 +87,13 @@ const daysAgo = (n: number) => { const d = new Date(today); d.setDate(d.getDate(
 const daysFromNow = (n: number) => { const d = new Date(today); d.setDate(d.getDate() + n); return iso(d); };
 
 const seedSessions: Session[] = [
-  { id: "s1", date: daysAgo(9),  type: "run",      distanceKm: 5,  effort: "easy",     note: "recovery jog" },
-  { id: "s2", date: daysAgo(7),  type: "strength", durationMin: 45, effort: "moderate", note: "upper body" },
-  { id: "s3", date: daysAgo(5),  type: "run",      distanceKm: 8,  effort: "moderate" },
-  { id: "s4", date: daysAgo(3),  type: "strength", durationMin: 30, effort: "hard",     note: "legs" },
-  { id: "s5", date: iso(today),  type: "run",      distanceKm: 10, effort: "easy",     note: "10km easy" },
-  { id: "s6", date: daysFromNow(2), type: "strength", durationMin: 40, effort: "moderate" },
-  { id: "s7", date: daysFromNow(4), type: "run",   distanceKm: 12, effort: "hard",     note: "tempo" },
+  { id: "s1", date: daysAgo(9),  type: "run",      category: "Recovery",  distanceKm: 5,  effort: "easy",     note: "recovery jog" },
+  { id: "s2", date: daysAgo(7),  type: "strength", category: "Push",      durationMin: 45, effort: "moderate", note: "upper body" },
+  { id: "s3", date: daysAgo(5),  type: "run",      category: "Tempo",     distanceKm: 8,  effort: "moderate" },
+  { id: "s4", date: daysAgo(3),  type: "strength", category: "Legs",      durationMin: 30, effort: "hard",     note: "squats + lunges" },
+  { id: "s5", date: iso(today),  type: "run",      category: "Easy",      distanceKm: 10, effort: "easy",     note: "10km easy" },
+  { id: "s6", date: daysFromNow(2), type: "strength", category: "Pull",   durationMin: 40, effort: "moderate" },
+  { id: "s7", date: daysFromNow(4), type: "run",   category: "Intervals", distanceKm: 12, effort: "hard",     note: "8×400m" },
 ];
 
 const defaultProfile: Profile = { name: "Jordan Reyes", weightKg: 74, age: 29, sex: "M" };
