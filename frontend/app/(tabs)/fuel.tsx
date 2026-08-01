@@ -17,13 +17,32 @@ export default function FuelTab() {
   const [kcalKm, setKcalKm] = useState(String(numbers.kcalPerKm));
   const [kcalGym, setKcalGym] = useState(String(numbers.kcalPer10minGym));
   const [weight, setWeight] = useState(String(profile.weightKg));
+  const [age, setAge] = useState(String(profile.age));
+  const [sex, setSex] = useState<"M" | "F">(profile.sex);
+  const [bmr, setBmr] = useState(profile.bmr ? String(profile.bmr) : "");
+
+  const enterEdit = () => {
+    setKcalKm(String(numbers.kcalPerKm));
+    setKcalGym(String(numbers.kcalPer10minGym));
+    setWeight(String(profile.weightKg));
+    setAge(String(profile.age));
+    setSex(profile.sex);
+    setBmr(profile.bmr ? String(profile.bmr) : "");
+    setEdit(true);
+  };
 
   const save = async () => {
     await updateNumbers({
       kcalPerKm: Number(kcalKm) || numbers.kcalPerKm,
       kcalPer10minGym: Number(kcalGym) || numbers.kcalPer10minGym,
     });
-    await updateProfile({ weightKg: Number(weight) || profile.weightKg });
+    const bmrNum = Number(bmr);
+    await updateProfile({
+      weightKg: Number(weight) || profile.weightKg,
+      age: Number(age) || profile.age,
+      sex,
+      bmr: bmr.trim() === "" ? undefined : (bmrNum > 0 ? bmrNum : profile.bmr),
+    });
     setEdit(false);
   };
 
@@ -76,35 +95,88 @@ export default function FuelTab() {
 
         <View style={styles.sectionDivider} />
 
-        {/* Athlete profile */}
+        {/* Profile */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>ATHLETE</Text>
+          <Text style={styles.sectionLabel}>PROFILE</Text>
           <View style={styles.profileRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.profileName}>{profile.name}</Text>
-              <Text style={styles.profileMeta}>
-                {profile.weightKg}kg · {profile.age} · {profile.sex}
-              </Text>
             </View>
             <Pressable
               testID="toggle-edit-btn"
-              onPress={() => (edit ? save() : setEdit(true))}
+              onPress={() => (edit ? save() : enterEdit())}
               style={styles.editBtn}
             >
               <Text style={styles.editBtnLabel}>{edit ? "Save" : "Edit"}</Text>
             </Pressable>
           </View>
 
+          {/* Metric grid — always visible */}
+          <View style={styles.metricGrid} testID="profile-metrics">
+            <MetricCell label="Weight" value={`${profile.weightKg}`} unit="kg" />
+            <MetricCell label="Age" value={`${profile.age}`} unit="yrs" />
+            <MetricCell label="Sex" value={profile.sex} />
+            <MetricCell
+              label="BMR"
+              value={profile.bmr ? String(profile.bmr) : "—"}
+              unit={profile.bmr ? "kcal/day" : ""}
+            />
+          </View>
+
           {edit && (
-            <View style={{ marginTop: spacing.md }}>
-              <Text style={styles.miniLabel}>Weight (kg)</Text>
+            <View style={styles.editBlock}>
+              <View style={styles.editRow}>
+                <View style={styles.editHalf}>
+                  <Text style={styles.miniLabel}>Weight (kg)</Text>
+                  <TextInput
+                    testID="weight-input"
+                    value={weight}
+                    onChangeText={setWeight}
+                    keyboardType="decimal-pad"
+                    style={styles.input}
+                    placeholderTextColor={colors.inkMute}
+                  />
+                </View>
+                <View style={styles.editHalf}>
+                  <Text style={styles.miniLabel}>Age</Text>
+                  <TextInput
+                    testID="age-input"
+                    value={age}
+                    onChangeText={setAge}
+                    keyboardType="number-pad"
+                    style={styles.input}
+                    placeholderTextColor={colors.inkMute}
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.miniLabel}>Sex</Text>
+              <View style={styles.segRow}>
+                {(["M","F"] as const).map((v) => (
+                  <Pressable
+                    key={v}
+                    onPress={() => setSex(v)}
+                    style={[styles.seg, sex === v && styles.segActive]}
+                    testID={`sex-${v}`}
+                  >
+                    <Text style={[styles.segLabel, sex === v && styles.segLabelActive]}>{v}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={styles.miniLabel}>BMR (kcal/day) · optional</Text>
               <TextInput
-                testID="weight-input"
-                value={weight}
-                onChangeText={setWeight}
-                keyboardType="decimal-pad"
+                testID="bmr-input"
+                value={bmr}
+                onChangeText={setBmr}
+                keyboardType="number-pad"
                 style={styles.input}
+                placeholder="e.g. 1720 (from your watch)"
+                placeholderTextColor={colors.inkMute}
               />
+              <Text style={styles.miniHint}>
+                Leave blank to skip. When set, we'll use this as your resting baseline in future calorie totals.
+              </Text>
             </View>
           )}
         </View>
@@ -161,6 +233,34 @@ interface NumRowProps {
   testID: string;
 }
 
+function MetricCell({ label, value, unit }: { label: string; value: string; unit?: string }) {
+  return (
+    <View style={metricStyles.cell} testID={`metric-${label.toLowerCase()}`}>
+      <Text style={metricStyles.label}>{label.toUpperCase()}</Text>
+      <View style={metricStyles.valueRow}>
+        <Text style={metricStyles.value}>{value}</Text>
+        {unit ? <Text style={metricStyles.unit}>{unit}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+const metricStyles = StyleSheet.create({
+  cell: {
+    width: "50%",
+    borderRightWidth: 1, borderBottomWidth: 1, borderColor: colors.hairline,
+    paddingVertical: spacing.md, paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface,
+  },
+  label: { fontSize: 10, letterSpacing: 1.4, fontWeight: "700", color: colors.inkMute },
+  valueRow: { flexDirection: "row", alignItems: "baseline", marginTop: 4, gap: 6 },
+  value: {
+    fontSize: 22, fontWeight: "800", color: colors.ink,
+    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
+  },
+  unit: { fontSize: 11, fontWeight: "700", color: colors.inkMute },
+});
+
 function NumberRow({ label, value, unit, editing, input, onChange, testID }: NumRowProps) {
   return (
     <View style={numStyles.row} testID={testID}>
@@ -208,7 +308,7 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.md },
   sectionLabel: { fontSize: 11, letterSpacing: 1.6, fontWeight: "800", color: colors.inkMute, marginBottom: spacing.md },
 
-  profileRow: { flexDirection: "row", alignItems: "flex-end" },
+  profileRow: { flexDirection: "row", alignItems: "center" },
   profileName: {
     fontSize: 22, fontWeight: "800", color: colors.ink,
     fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
@@ -216,8 +316,18 @@ const styles = StyleSheet.create({
   profileMeta: { fontSize: 13, color: colors.inkSoft, marginTop: 2 },
   editBtn: { borderWidth: 1, borderColor: colors.ink, paddingVertical: 8, paddingHorizontal: 14 },
   editBtnLabel: { fontSize: 12, fontWeight: "700", color: colors.ink, letterSpacing: 0.8 },
-  miniLabel: { fontSize: 11, letterSpacing: 1.4, fontWeight: "700", color: colors.inkMute, marginBottom: 6 },
+  miniLabel: { fontSize: 11, letterSpacing: 1.4, fontWeight: "700", color: colors.inkMute, marginBottom: 6, marginTop: spacing.md },
+  miniHint: { fontSize: 11, color: colors.inkMute, marginTop: 6, lineHeight: 15 },
   input: { borderWidth: 1, borderColor: colors.hairline, paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: 16, color: colors.ink, backgroundColor: colors.surface },
+
+  metricGrid: {
+    flexDirection: "row", flexWrap: "wrap",
+    marginTop: spacing.md,
+    borderTopWidth: 1, borderLeftWidth: 1, borderColor: colors.hairline,
+  },
+  editBlock: { marginTop: spacing.md },
+  editRow: { flexDirection: "row", gap: spacing.sm },
+  editHalf: { flex: 1 },
 
   segRow: { flexDirection: "row", gap: spacing.sm },
   seg: { flex: 1, borderWidth: 1, borderColor: colors.hairline, paddingVertical: 12, alignItems: "center", backgroundColor: colors.surface },

@@ -44,6 +44,7 @@ export interface Profile {
   weightKg: number;
   age: number;
   sex: "M" | "F";
+  bmr?: number; // kcal/day, optional — user can enter from their watch
 }
 
 export interface PersonalNumbers {
