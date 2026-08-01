@@ -4,38 +4,22 @@ import { create } from "./nano-store";
 export type ActivityType = "run" | "strength";
 export type Effort = "easy" | "moderate" | "hard";
 
-// Preset categories per activity type. `Custom` unlocks the freeform text field.
-export const RUN_CATEGORIES = ["Easy", "Long", "Recovery", "Tempo", "Threshold", "Intervals", "Race", "Custom"] as const;
-export const STRENGTH_CATEGORIES = ["Push", "Pull", "Legs", "Upper", "Lower", "Full body", "Core", "Custom"] as const;
-
-// Each preset maps to a default effort multiplier so kcal still work.
-export const RUN_EFFORT: Record<string, Effort> = {
-  Easy: "easy", Long: "easy", Recovery: "easy",
-  Tempo: "moderate",
-  Threshold: "hard", Intervals: "hard", Race: "hard",
-};
-export const STRENGTH_EFFORT: Record<string, Effort> = {
-  Push: "moderate", Pull: "moderate", Upper: "moderate",
-  Legs: "hard", Lower: "hard", "Full body": "hard",
-  Core: "easy",
-};
-
-export function defaultEffortFor(type: ActivityType, category: string): Effort {
-  if (type === "run") return RUN_EFFORT[category] ?? "moderate";
-  return STRENGTH_EFFORT[category] ?? "moderate";
-}
+// User-editable category lists (persist to AsyncStorage).
+// Seeded with a few common ones so the picker isn't empty on first launch.
+export const DEFAULT_RUN_CATEGORIES = ["Easy", "Long", "Tempo"];
+export const DEFAULT_STRENGTH_CATEGORIES = ["Push", "Pull", "Legs"];
 
 export interface Session {
   id: string;
   date: string;         // ISO yyyy-mm-dd
   type: ActivityType;
-  category: string;     // preset label OR user's freeform text
+  category: string;     // any user-chosen label
   // Run
   distanceKm?: number;
   paceLabel?: string;
   // Strength
   durationMin?: number;
-  effort: Effort;
+  effort: Effort;       // used internally for kcal estimate; defaults to moderate
   note?: string;
 }
 
@@ -112,6 +96,7 @@ const KEY_SESSIONS = "ff.sessions.v2";
 const KEY_PROFILE = "ff.profile.v1";
 const KEY_NUMBERS = "ff.numbers.v1";
 const KEY_CAT_STYLES = "ff.categoryStyles.v1";
+const KEY_CAT_LISTS = "ff.categoryLists.v1";
 
 // ---------- generic formulas (used until personalised) ----------
 const KCAL_RUN_PER_KM = (weight: number) => weight * 1.036;             // ≈ 1.036 kcal/kg/km
@@ -207,17 +192,29 @@ const defaultNumbers: PersonalNumbers = {
 };
 
 // ---------- store ----------
+export interface CategoryLists {
+  run: string[];
+  strength: string[];
+}
+
+const defaultCategoryLists: CategoryLists = {
+  run: [...DEFAULT_RUN_CATEGORIES],
+  strength: [...DEFAULT_STRENGTH_CATEGORIES],
+};
+
 interface StoreState {
   hydrated: boolean;
   sessions: Session[];
   profile: Profile;
   numbers: PersonalNumbers;
   categoryStyles: Record<string, CategoryStyle>;
+  categoryLists: CategoryLists;
   addSession: (s: Omit<Session, "id">) => Promise<void>;
   removeSession: (id: string) => Promise<void>;
   updateProfile: (p: Partial<Profile>) => Promise<void>;
   updateNumbers: (n: Partial<PersonalNumbers>) => Promise<void>;
   setCategoryStyle: (category: string, style: CategoryStyle) => Promise<void>;
+  addCustomCategory: (type: ActivityType, name: string) => Promise<void>;
   hydrate: () => Promise<void>;
   resetSeed: () => Promise<void>;
 }
@@ -228,22 +225,24 @@ export const useStore = create<StoreState>((set, get) => ({
   profile: defaultProfile,
   numbers: defaultNumbers,
   categoryStyles: defaultCategoryStyles,
+  categoryLists: defaultCategoryLists,
   hydrate: async () => {
     try {
-      const [sRaw, pRaw, nRaw, cRaw] = await Promise.all([
+      const [sRaw, pRaw, nRaw, cRaw, lRaw] = await Promise.all([
         AsyncStorage.getItem(KEY_SESSIONS),
         AsyncStorage.getItem(KEY_PROFILE),
         AsyncStorage.getItem(KEY_NUMBERS),
         AsyncStorage.getItem(KEY_CAT_STYLES),
+        AsyncStorage.getItem(KEY_CAT_LISTS),
       ]);
       const sessions: Session[] = sRaw ? JSON.parse(sRaw) : seedSessions;
       const profile: Profile = pRaw ? JSON.parse(pRaw) : defaultProfile;
       const numbers: PersonalNumbers = nRaw ? JSON.parse(nRaw) : defaultNumbers;
       const stored = cRaw ? JSON.parse(cRaw) : {};
-      // merge defaults with any stored overrides so new categories still appear styled
       const categoryStyles = { ...defaultCategoryStyles, ...stored };
+      const categoryLists: CategoryLists = lRaw ? JSON.parse(lRaw) : defaultCategoryLists;
       if (!sRaw) await AsyncStorage.setItem(KEY_SESSIONS, JSON.stringify(sessions));
-      set({ sessions, profile, numbers, categoryStyles, hydrated: true });
+      set({ sessions, profile, numbers, categoryStyles, categoryLists, hydrated: true });
     } catch {
       set({ hydrated: true, sessions: seedSessions });
     }
@@ -274,9 +273,21 @@ export const useStore = create<StoreState>((set, get) => ({
     set({ categoryStyles: next });
     await AsyncStorage.setItem(KEY_CAT_STYLES, JSON.stringify(next));
   },
+  addCustomCategory: async (type, rawName) => {
+    const name = rawName.trim();
+    if (!name) return;
+    const lists = get().categoryLists;
+    if (lists[type].includes(name)) return; // no duplicates
+    const nextLists: CategoryLists = { ...lists, [type]: [...lists[type], name] };
+    set({ categoryLists: nextLists });
+    await AsyncStorage.setItem(KEY_CAT_LISTS, JSON.stringify(nextLists));
+  },
   resetSeed: async () => {
-    await AsyncStorage.multiRemove([KEY_SESSIONS, KEY_PROFILE, KEY_NUMBERS, KEY_CAT_STYLES]);
-    set({ sessions: seedSessions, profile: defaultProfile, numbers: defaultNumbers, categoryStyles: defaultCategoryStyles });
+    await AsyncStorage.multiRemove([KEY_SESSIONS, KEY_PROFILE, KEY_NUMBERS, KEY_CAT_STYLES, KEY_CAT_LISTS]);
+    set({
+      sessions: seedSessions, profile: defaultProfile, numbers: defaultNumbers,
+      categoryStyles: defaultCategoryStyles, categoryLists: defaultCategoryLists,
+    });
     await AsyncStorage.setItem(KEY_SESSIONS, JSON.stringify(seedSessions));
   },
 }));

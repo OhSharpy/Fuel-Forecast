@@ -3,11 +3,9 @@ import {
   View, Text, StyleSheet, Modal, Pressable, TextInput, KeyboardAvoidingView, Platform, ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { colors, spacing } from "@/src/theme";
-import {
-  ActivityType, Effort, Session, useStore,
-  RUN_CATEGORIES, STRENGTH_CATEGORIES, defaultEffortFor,
-} from "@/src/store";
+import { ActivityType, Session, useStore } from "@/src/store";
 
 interface Props {
   visible: boolean;
@@ -15,68 +13,71 @@ interface Props {
   onClose: () => void;
 }
 
-const effortOptions: Effort[] = ["easy", "moderate", "hard"];
-
 export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const addSession = useStore((s) => s.addSession);
+  const categoryLists = useStore((s) => s.categoryLists);
+  const addCustomCategory = useStore((s) => s.addCustomCategory);
 
   const [type, setType] = useState<ActivityType>("run");
-  const [category, setCategory] = useState<string>("Easy");
-  const [customCategory, setCustomCategory] = useState("");
+  const [category, setCategory] = useState<string>("");
   const [distance, setDistance] = useState("");
   const [duration, setDuration] = useState("");
-  const [effort, setEffort] = useState<Effort>("easy");
   const [note, setNote] = useState("");
+  const [showNewInput, setShowNewInput] = useState(false);
+  const [newName, setNewName] = useState("");
+
+  const presetsForType = categoryLists[type] ?? [];
 
   useEffect(() => {
     if (visible) {
       setType("run");
-      setCategory("Easy");
-      setCustomCategory("");
+      setCategory(categoryLists.run[0] ?? "");
       setDistance(""); setDuration("");
-      setEffort("easy");
       setNote("");
+      setShowNewInput(false);
+      setNewName("");
     }
+    // Intentionally exclude categoryLists so newly-added categories don't reset selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  // when type flips, reset the category defaults so effort/label stay consistent
+  // Reset category only when the TYPE changes.
   useEffect(() => {
-    const nextCat = type === "run" ? "Easy" : "Push";
-    setCategory(nextCat);
-    setEffort(defaultEffortFor(type, nextCat));
-    setCustomCategory("");
+    setCategory(categoryLists[type][0] ?? "");
+    setShowNewInput(false);
+    setNewName("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type]);
-
-  // when preset picked, auto-set effort. When Custom picked, leave effort as-is (user can adjust).
-  useEffect(() => {
-    if (category !== "Custom") setEffort(defaultEffortFor(type, category));
-  }, [category, type]);
-
-  const isCustom = category === "Custom";
-  const presets = type === "run" ? RUN_CATEGORIES : STRENGTH_CATEGORIES;
 
   const canSave = useMemo(() => {
     if (!dateISO) return false;
-    const numOk = type === "run" ? Number(distance) > 0 : Number(duration) > 0;
-    const catOk = isCustom ? customCategory.trim().length > 0 : true;
-    return numOk && catOk;
-  }, [type, distance, duration, dateISO, isCustom, customCategory]);
+    if (!category) return false;
+    return type === "run" ? Number(distance) > 0 : Number(duration) > 0;
+  }, [type, distance, duration, dateISO, category]);
 
   const save = async () => {
     if (!canSave || !dateISO) return;
-    const finalCategory = isCustom ? customCategory.trim() : category;
     const payload: Omit<Session, "id"> = {
       date: dateISO,
       type,
-      category: finalCategory,
-      effort,
+      category,
+      effort: "moderate", // effort UI removed; keep a sensible default for kcal calc
       note: note || undefined,
       distanceKm: type === "run" ? Number(distance) : undefined,
       durationMin: type === "strength" ? Number(duration) : undefined,
     };
     await addSession(payload);
     onClose();
+  };
+
+  const confirmNewCategory = async () => {
+    const name = newName.trim();
+    if (!name) return;
+    await addCustomCategory(type, name);
+    setCategory(name);
+    setNewName("");
+    setShowNewInput(false);
   };
 
   return (
@@ -139,12 +140,12 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
               style={{ marginHorizontal: -spacing.lg }}
               testID="category-scroller"
             >
-              {presets.map((c) => {
+              {presetsForType.map((c) => {
                 const active = category === c;
                 return (
                   <Pressable
                     key={c}
-                    onPress={() => setCategory(c)}
+                    onPress={() => { setCategory(c); setShowNewInput(false); }}
                     style={[styles.chip, active && styles.chipActive]}
                     testID={`category-${c}`}
                   >
@@ -152,34 +153,38 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
                   </Pressable>
                 );
               })}
+              <Pressable
+                onPress={() => setShowNewInput(true)}
+                style={[styles.chip, styles.chipNew]}
+                testID="category-new"
+              >
+                <MaterialCommunityIcons name="plus" size={14} color={colors.accent} />
+                <Text style={[styles.chipLabel, { color: colors.accent, marginLeft: 4 }]}>New</Text>
+              </Pressable>
             </ScrollView>
 
-            {isCustom && (
-              <TextInput
-                testID="custom-category-input"
-                value={customCategory}
-                onChangeText={setCustomCategory}
-                style={[styles.input, { marginTop: spacing.sm }]}
-                placeholder={type === "run" ? "e.g. Fartlek, Hill repeats…" : "e.g. Arms, Shoulders, Mobility…"}
-                placeholderTextColor={colors.inkMute}
-              />
-            )}
-
-            <Text style={styles.label}>{isCustom ? "Effort (kcal estimate)" : "Effort"}</Text>
-            <View style={styles.segRow}>
-              {effortOptions.map((e) => (
+            {showNewInput && (
+              <View style={styles.newRow} testID="new-category-row">
+                <TextInput
+                  testID="new-category-input"
+                  value={newName}
+                  onChangeText={setNewName}
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder={type === "run" ? "e.g. Fartlek, Hills, Race…" : "e.g. Arms, Mobility, HIIT…"}
+                  placeholderTextColor={colors.inkMute}
+                  onSubmitEditing={confirmNewCategory}
+                  returnKeyType="done"
+                  autoFocus
+                />
                 <Pressable
-                  key={e}
-                  onPress={() => setEffort(e)}
-                  style={[styles.seg, effort === e && styles.segActive]}
-                  testID={`effort-${e}`}
+                  onPress={confirmNewCategory}
+                  disabled={!newName.trim()}
+                  style={[styles.newBtn, !newName.trim() && { opacity: 0.4 }]}
+                  testID="confirm-new-category"
                 >
-                  <Text style={[styles.segLabel, effort === e && styles.segLabelActive]}>{e.toUpperCase()}</Text>
+                  <Text style={styles.newBtnLabel}>Add</Text>
                 </Pressable>
-              ))}
-            </View>
-            {!isCustom && (
-              <Text style={styles.hint}>Auto-set from category. Tap to override.</Text>
+              </View>
             )}
 
             <Text style={styles.label}>Note (optional)</Text>
@@ -188,7 +193,7 @@ export default function AddSessionSheet({ visible, dateISO, onClose }: Props) {
               value={note}
               onChangeText={setNote}
               style={[styles.input, { minHeight: 56 }]}
-              placeholder="tempo, recovery, legs…"
+              placeholder="8×400m, recovery, arms…"
               placeholderTextColor={colors.inkMute}
               multiline
             />
@@ -234,7 +239,6 @@ const styles = StyleSheet.create({
   segActive: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   segLabel: { fontSize: 11, letterSpacing: 1.4, fontWeight: "700", color: colors.inkMute },
   segLabelActive: { color: colors.accent },
-  hint: { fontSize: 11, color: colors.inkMute, marginTop: 6 },
   chipRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: "center", height: 44 },
   chip: {
     flexShrink: 0,
@@ -245,10 +249,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
+    flexDirection: "row",
   },
   chipActive: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  chipNew: { borderStyle: "dashed", borderColor: colors.accent },
   chipLabel: { fontSize: 12, fontWeight: "700", color: colors.inkSoft, letterSpacing: 0.4 },
   chipLabelActive: { color: colors.accent },
+  newRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
+  newBtn: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.ink, alignItems: "center", justifyContent: "center" },
+  newBtnLabel: { color: colors.surface, fontWeight: "800", fontSize: 12, letterSpacing: 1 },
   actions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xl },
   cancelBtn: { flex: 1, paddingVertical: 14, borderWidth: 1, borderColor: colors.hairline, alignItems: "center" },
   cancelLabel: { fontSize: 13, letterSpacing: 1.2, fontWeight: "700", color: colors.ink },
