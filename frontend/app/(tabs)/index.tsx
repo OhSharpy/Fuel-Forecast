@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, Platform, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -22,7 +22,14 @@ export default function Overview() {
   const [sheetDate, setSheetDate] = useState<string | null>(null);
   const [weekIndex, setWeekIndex] = useState(0); // 0 = this week, 1 = next week
   const weekPagerRef = useRef<ScrollView | null>(null);
+  const currentWeekStripRef = useRef<ScrollView | null>(null);
   const screenWidth = Dimensions.get("window").width;
+
+  // Today's position within the current week (Monday = 0, Sunday = 6)
+  const todayIndex = useMemo(() => {
+    const d = today.getDay();
+    return d === 0 ? 6 : d - 1;
+  }, []);
 
   const weeks = useMemo(() => [weekDays(today), weekDays(addDays(today, 7))], []);
   const byDate: Record<string, Session[]> = useMemo(() => {
@@ -30,6 +37,16 @@ export default function Overview() {
     for (const s of sessions) (m[s.date] = m[s.date] ?? []).push(s);
     return m;
   }, [sessions]);
+
+  // Scroll the current-week strip so today's card is visible on first load.
+  // Card 148 wide + 8 gap = 156 stride. Peek 20 px of prior day for context.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const offset = Math.max(0, todayIndex * 156 - 20);
+      currentWeekStripRef.current?.scrollTo({ x: offset, animated: false });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [todayIndex]);
 
   const goToWeek = (i: 0 | 1) => {
     setWeekIndex(i);
@@ -120,6 +137,7 @@ export default function Overview() {
             {weeks.map((week, wi) => (
               <View key={wi} style={{ width: screenWidth }}>
                 <ScrollView
+                  ref={wi === 0 ? currentWeekStripRef : undefined}
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}
