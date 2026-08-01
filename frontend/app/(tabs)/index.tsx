@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
 import { colors, spacing } from "@/src/theme";
-import { estimateKcalRange, Session, useStore } from "@/src/store";
+import { estimateKcalRange, getCategoryStyle, Session, useStore } from "@/src/store";
 import { iso, isSameDay, shortDayName, weekDays } from "@/src/date-utils";
 
 const today = new Date();
@@ -14,6 +15,7 @@ export default function Overview() {
   const sessions = useStore((s) => s.sessions);
   const profile = useStore((s) => s.profile);
   const numbers = useStore((s) => s.numbers);
+  const categoryStyles = useStore((s) => s.categoryStyles);
   const removeSession = useStore((s) => s.removeSession);
 
   const [sheetDate, setSheetDate] = useState<string | null>(null);
@@ -133,25 +135,29 @@ export default function Overview() {
                   ) : (
                     <View style={{ flex: 1, justifyContent: "space-between" }}>
                       <View>
-                        {sess.map((s) => (
-                          <View key={s.id} style={{ marginBottom: 6 }}>
-                            <Text style={styles.dayType}>
-                              {s.type === "run" ? "Run" : "Strength"}
-                            </Text>
-                            <Text style={styles.dayCategory}>{s.category}</Text>
-                            <Text style={styles.daySub}>
-                              {s.type === "run"
-                                ? `${s.distanceKm} km`
-                                : `${s.durationMin} min`}
-                            </Text>
-                            <Text style={styles.dayKcal}>
-                              {(() => {
-                                const [lo, hi] = estimateKcalRange(s, profile, numbers);
-                                return `${lo}–${hi} kcal`;
-                              })()}
-                            </Text>
-                          </View>
-                        ))}
+                        {sess.map((s) => {
+                          const st = getCategoryStyle(categoryStyles, s.category);
+                          const [lo, hi] = estimateKcalRange(s, profile, numbers);
+                          return (
+                            <View key={s.id} style={{ marginBottom: 8 }}>
+                              <View style={styles.dayHead}>
+                                <View style={[styles.dayIcon, { backgroundColor: st.color }]}>
+                                  <MaterialCommunityIcons name={st.icon as any} size={12} color="#fff" />
+                                </View>
+                                <Text style={styles.dayType}>
+                                  {s.type === "run" ? "Run" : "Strength"}
+                                </Text>
+                              </View>
+                              <Text style={[styles.dayCategory, { color: st.color }]}>{s.category}</Text>
+                              <Text style={styles.daySub}>
+                                {s.type === "run"
+                                  ? `${s.distanceKm} km`
+                                  : `${s.durationMin} min`}
+                              </Text>
+                              <Text style={styles.dayKcal}>{lo}–{hi} kcal</Text>
+                            </View>
+                          );
+                        })}
                       </View>
                       <Text style={styles.addLineTextSmall}>+ Add another</Text>
                     </View>
@@ -246,8 +252,10 @@ const styles = StyleSheet.create({
   addLine: { marginTop: "auto" },
   addLineText: { fontSize: 12, fontWeight: "700", color: colors.accent },
   addLineTextSmall: { fontSize: 11, fontWeight: "700", color: colors.accent, marginTop: spacing.sm },
+  dayHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dayIcon: { width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   dayType: { fontSize: 14, fontWeight: "800", color: colors.ink },
-  dayCategory: { fontSize: 12, color: colors.accent, marginTop: 2, fontWeight: "700" },
+  dayCategory: { fontSize: 12, marginTop: 2, fontWeight: "700" },
   daySub: { fontSize: 12, color: colors.inkSoft, marginTop: 2 },
   dayKcal: { fontSize: 12, color: colors.accent, marginTop: 4, fontWeight: "700" },
 

@@ -54,9 +54,62 @@ export interface PersonalNumbers {
   rSquared: number;
 }
 
+// Category visual styling — customisable per category (color + MaterialCommunityIcons icon name)
+export interface CategoryStyle {
+  color: string;
+  icon: string;
+}
+
+// Colour palette exposed for the picker
+export const CATEGORY_COLORS = [
+  "#B4241C", // deep red (accent)
+  "#E76F1B", // orange (e.g. long run)
+  "#C89321", // amber
+  "#4E7A3B", // green
+  "#2E7D74", // teal
+  "#2E5C9E", // blue
+  "#6C3F9E", // purple
+  "#1F1F1F", // charcoal
+] as const;
+
+// Icon options from MaterialCommunityIcons
+export const CATEGORY_ICONS = [
+  "run", "run-fast", "shoe-print", "walk",
+  "weight-lifter", "dumbbell", "arm-flex", "yoga",
+  "heart-pulse", "lightning-bolt", "fire", "trophy",
+  "mountain", "timer-sand", "star-four-points", "target",
+] as const;
+
+const defaultCategoryStyles: Record<string, CategoryStyle> = {
+  // Runs
+  Easy:      { color: "#4E7A3B", icon: "shoe-print" },
+  Long:      { color: "#E76F1B", icon: "run-fast" },
+  Recovery:  { color: "#2E7D74", icon: "walk" },
+  Tempo:     { color: "#C89321", icon: "lightning-bolt" },
+  Threshold: { color: "#B4241C", icon: "fire" },
+  Intervals: { color: "#6C3F9E", icon: "timer-sand" },
+  Race:      { color: "#B4241C", icon: "trophy" },
+  // Strength
+  Push:       { color: "#2E5C9E", icon: "arm-flex" },
+  Pull:       { color: "#2E7D74", icon: "arm-flex" },
+  Legs:       { color: "#E76F1B", icon: "weight-lifter" },
+  Upper:      { color: "#2E5C9E", icon: "weight-lifter" },
+  Lower:      { color: "#E76F1B", icon: "weight-lifter" },
+  "Full body":{ color: "#1F1F1F", icon: "dumbbell" },
+  Core:       { color: "#6C3F9E", icon: "yoga" },
+};
+
+// Fallback for user-defined "Custom" categories
+export const FALLBACK_STYLE: CategoryStyle = { color: "#1F1F1F", icon: "star-four-points" };
+
+export function getCategoryStyle(styles: Record<string, CategoryStyle>, category: string): CategoryStyle {
+  return styles[category] ?? FALLBACK_STYLE;
+}
+
 const KEY_SESSIONS = "ff.sessions.v2";
 const KEY_PROFILE = "ff.profile.v1";
 const KEY_NUMBERS = "ff.numbers.v1";
+const KEY_CAT_STYLES = "ff.categoryStyles.v1";
 
 // ---------- generic formulas (used until personalised) ----------
 const KCAL_RUN_PER_KM = (weight: number) => weight * 1.036;             // ≈ 1.036 kcal/kg/km
@@ -111,10 +164,12 @@ interface StoreState {
   sessions: Session[];
   profile: Profile;
   numbers: PersonalNumbers;
+  categoryStyles: Record<string, CategoryStyle>;
   addSession: (s: Omit<Session, "id">) => Promise<void>;
   removeSession: (id: string) => Promise<void>;
   updateProfile: (p: Partial<Profile>) => Promise<void>;
   updateNumbers: (n: Partial<PersonalNumbers>) => Promise<void>;
+  setCategoryStyle: (category: string, style: CategoryStyle) => Promise<void>;
   hydrate: () => Promise<void>;
   resetSeed: () => Promise<void>;
 }
@@ -124,18 +179,23 @@ export const useStore = create<StoreState>((set, get) => ({
   sessions: [],
   profile: defaultProfile,
   numbers: defaultNumbers,
+  categoryStyles: defaultCategoryStyles,
   hydrate: async () => {
     try {
-      const [sRaw, pRaw, nRaw] = await Promise.all([
+      const [sRaw, pRaw, nRaw, cRaw] = await Promise.all([
         AsyncStorage.getItem(KEY_SESSIONS),
         AsyncStorage.getItem(KEY_PROFILE),
         AsyncStorage.getItem(KEY_NUMBERS),
+        AsyncStorage.getItem(KEY_CAT_STYLES),
       ]);
       const sessions: Session[] = sRaw ? JSON.parse(sRaw) : seedSessions;
       const profile: Profile = pRaw ? JSON.parse(pRaw) : defaultProfile;
       const numbers: PersonalNumbers = nRaw ? JSON.parse(nRaw) : defaultNumbers;
+      const stored = cRaw ? JSON.parse(cRaw) : {};
+      // merge defaults with any stored overrides so new categories still appear styled
+      const categoryStyles = { ...defaultCategoryStyles, ...stored };
       if (!sRaw) await AsyncStorage.setItem(KEY_SESSIONS, JSON.stringify(sessions));
-      set({ sessions, profile, numbers, hydrated: true });
+      set({ sessions, profile, numbers, categoryStyles, hydrated: true });
     } catch {
       set({ hydrated: true, sessions: seedSessions });
     }
@@ -161,9 +221,14 @@ export const useStore = create<StoreState>((set, get) => ({
     set({ numbers: next });
     await AsyncStorage.setItem(KEY_NUMBERS, JSON.stringify(next));
   },
+  setCategoryStyle: async (category, style) => {
+    const next = { ...get().categoryStyles, [category]: style };
+    set({ categoryStyles: next });
+    await AsyncStorage.setItem(KEY_CAT_STYLES, JSON.stringify(next));
+  },
   resetSeed: async () => {
-    await AsyncStorage.multiRemove([KEY_SESSIONS, KEY_PROFILE, KEY_NUMBERS]);
-    set({ sessions: seedSessions, profile: defaultProfile, numbers: defaultNumbers });
+    await AsyncStorage.multiRemove([KEY_SESSIONS, KEY_PROFILE, KEY_NUMBERS, KEY_CAT_STYLES]);
+    set({ sessions: seedSessions, profile: defaultProfile, numbers: defaultNumbers, categoryStyles: defaultCategoryStyles });
     await AsyncStorage.setItem(KEY_SESSIONS, JSON.stringify(seedSessions));
   },
 }));

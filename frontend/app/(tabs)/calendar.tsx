@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, Platform, Dimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
+import CategoryStyleSheet from "@/src/components/CategoryStyleSheet";
 import { colors, spacing } from "@/src/theme";
-import { estimateKcalRange, Session, useStore } from "@/src/store";
+import { estimateKcalRange, getCategoryStyle, Session, useStore } from "@/src/store";
 import { iso, isSameDay, isSameMonth, monthMatrix, monthName } from "@/src/date-utils";
 
 const WEEK_LABELS = ["M","T","W","T","F","S","S"];
@@ -14,10 +16,12 @@ export default function CalendarTab() {
   const sessions = useStore((s) => s.sessions);
   const profile = useStore((s) => s.profile);
   const numbers = useStore((s) => s.numbers);
+  const categoryStyles = useStore((s) => s.categoryStyles);
 
   const [anchor, setAnchor] = useState(new Date());
   const [sheetDate, setSheetDate] = useState<string | null>(null);
   const [selected, setSelected] = useState<Date>(new Date());
+  const [editingCategory, setEditingCategory] = useState<string | null>(null);
 
   const matrix = useMemo(() => monthMatrix(anchor), [anchor]);
   const byDate = useMemo(() => {
@@ -37,6 +41,16 @@ export default function CalendarTab() {
     }
     return { lo, hi, count };
   }, [matrix, byDate, anchor, profile, numbers]);
+
+  // Categories actually in use (across all sessions), preserving first-seen order
+  const usedCategories = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const s of sessions) {
+      if (!seen.has(s.category)) { seen.add(s.category); list.push(s.category); }
+    }
+    return list;
+  }, [sessions]);
 
   const shiftMonth = (n: number) => {
     const next = new Date(anchor);
@@ -60,13 +74,13 @@ export default function CalendarTab() {
         {/* Month nav */}
         <View style={styles.navRow}>
           <Pressable testID="prev-month" onPress={() => shiftMonth(-1)} style={styles.navBtn}>
-            <Text style={styles.navBtnLabel}>‹ Prev</Text>
+            <Text style={styles.navBtnLabel}>‹</Text>
           </Pressable>
           <Text style={styles.monthMeta}>
             {monthKcal.count} sessions · {monthKcal.lo}–{monthKcal.hi} kcal
           </Text>
           <Pressable testID="next-month" onPress={() => shiftMonth(1)} style={styles.navBtn}>
-            <Text style={styles.navBtnLabel}>Next ›</Text>
+            <Text style={styles.navBtnLabel}>›</Text>
           </Pressable>
         </View>
 
@@ -79,7 +93,7 @@ export default function CalendarTab() {
           ))}
         </View>
 
-        {/* Grid */}
+        {/* Clean grid — no borders, colored dots per session */}
         <View style={[styles.grid, { paddingHorizontal: spacing.lg }]} testID="calendar-grid">
           {matrix.map((d, idx) => {
             const dISO = iso(d);
@@ -93,52 +107,64 @@ export default function CalendarTab() {
                 onPress={() => setSelected(d)}
                 style={[
                   styles.cell,
-                  { width: cellSize, minHeight: cellSize + 18 },
-                  isSelected && styles.cellSelected,
+                  { width: cellSize, height: cellSize + 6 },
                 ]}
                 testID={`cal-day-${dISO}`}
               >
-                <Text style={[
-                  styles.cellDate,
-                  outside && styles.cellDateOutside,
-                  isToday && styles.cellDateToday,
-                ]}>{d.getDate()}</Text>
-                <View style={styles.cellSessions}>
-                  {sess.slice(0, 2).map((s) => {
-                    const isRun = s.type === "run";
-                    const label = isRun ? `${s.distanceKm}k` : `${s.durationMin}m`;
+                <View style={[
+                  styles.dateWrap,
+                  isSelected && styles.dateWrapSelected,
+                  isToday && !isSelected && styles.dateWrapToday,
+                ]}>
+                  <Text style={[
+                    styles.cellDate,
+                    outside && styles.cellDateOutside,
+                    isToday && styles.cellDateToday,
+                    isSelected && styles.cellDateSelected,
+                  ]}>{d.getDate()}</Text>
+                </View>
+                <View style={styles.cellDotsRow}>
+                  {sess.slice(0, 3).map((s) => {
+                    const st = getCategoryStyle(categoryStyles, s.category);
                     return (
                       <View
                         key={s.id}
-                        style={[styles.pill, isRun ? styles.pillRun : styles.pillStrength]}
-                      >
-                        <Text style={[styles.pillText, isRun ? styles.pillTextRun : styles.pillTextStrength]} numberOfLines={1}>
-                          {label}
-                        </Text>
-                      </View>
+                        style={[styles.cellDot, { backgroundColor: st.color, opacity: outside ? 0.25 : 1 }]}
+                      />
                     );
                   })}
-                  {sess.length > 2 && (
-                    <Text style={styles.moreText}>+{sess.length - 2}</Text>
-                  )}
                 </View>
               </Pressable>
             );
           })}
         </View>
 
-        <View style={styles.legend}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendPill, styles.pillRun]}>
-              <Text style={[styles.legendPillText, styles.pillTextRun]}>10k</Text>
-            </View>
-            <Text style={styles.legendText}>Run (km)</Text>
+        {/* Categories — customise colour + icon */}
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionLabel}>CATEGORIES</Text>
+            <Text style={styles.sectionHint}>Tap to customise</Text>
           </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendPill, styles.pillStrength]}>
-              <Text style={[styles.legendPillText, styles.pillTextStrength]}>45m</Text>
-            </View>
-            <Text style={styles.legendText}>Strength (min)</Text>
+
+          <View style={styles.catList}>
+            {usedCategories.map((cat) => {
+              const st = getCategoryStyle(categoryStyles, cat);
+              const count = sessions.filter((s) => s.category === cat).length;
+              return (
+                <Pressable
+                  key={cat}
+                  onPress={() => setEditingCategory(cat)}
+                  style={styles.catRow}
+                  testID={`cat-row-${cat}`}
+                >
+                  <View style={[styles.catIcon, { backgroundColor: st.color }]}>
+                    <MaterialCommunityIcons name={st.icon as any} size={16} color="#fff" />
+                  </View>
+                  <Text style={styles.catName}>{cat}</Text>
+                  <Text style={styles.catCount}>{count}</Text>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
 
@@ -153,14 +179,20 @@ export default function CalendarTab() {
 
           {selectedSessions.map((s) => {
             const [lo, hi] = estimateKcalRange(s, profile, numbers);
+            const st = getCategoryStyle(categoryStyles, s.category);
             return (
               <View key={s.id} style={styles.detailCard} testID={`detail-${s.id}`}>
-                <Text style={styles.detailType}>
-                  {s.type === "run" ? "Run" : "Strength"} · {s.type === "run" ? `${s.distanceKm} km` : `${s.durationMin} min`}
-                </Text>
-                <Text style={styles.detailCategory}>{s.category}</Text>
-                {s.note ? <Text style={styles.detailSub}>{s.note}</Text> : null}
-                <Text style={styles.detailKcal}>{lo}–{hi} kcal</Text>
+                <View style={[styles.detailIcon, { backgroundColor: st.color }]}>
+                  <MaterialCommunityIcons name={st.icon as any} size={18} color="#fff" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.detailType}>
+                    {s.type === "run" ? "Run" : "Strength"} · {s.type === "run" ? `${s.distanceKm} km` : `${s.durationMin} min`}
+                  </Text>
+                  <Text style={[styles.detailCategory, { color: st.color }]}>{s.category}</Text>
+                  {s.note ? <Text style={styles.detailSub}>{s.note}</Text> : null}
+                  <Text style={styles.detailKcal}>{lo}–{hi} kcal</Text>
+                </View>
               </View>
             );
           })}
@@ -176,6 +208,11 @@ export default function CalendarTab() {
       </ScrollView>
 
       <AddSessionSheet visible={!!sheetDate} dateISO={sheetDate} onClose={() => setSheetDate(null)} />
+      <CategoryStyleSheet
+        visible={!!editingCategory}
+        category={editingCategory}
+        onClose={() => setEditingCategory(null)}
+      />
     </View>
   );
 }
@@ -188,43 +225,53 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  navBtn: { paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.hairline },
-  navBtnLabel: { fontSize: 12, fontWeight: "700", color: colors.ink },
-  monthMeta: { flex: 1, textAlign: "center", fontSize: 12, color: colors.inkMute, letterSpacing: 0.6, fontWeight: "700" },
+  navBtn: { paddingVertical: 6, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.hairline },
+  navBtnLabel: { fontSize: 16, fontWeight: "700", color: colors.ink },
+  monthMeta: { flex: 1, textAlign: "center", fontSize: 11, color: colors.inkMute, letterSpacing: 0.6, fontWeight: "700" },
 
-  weekRow: { flexDirection: "row", marginTop: spacing.sm, marginBottom: spacing.xs },
+  weekRow: { flexDirection: "row", marginTop: spacing.sm, marginBottom: spacing.xs, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.hairline },
   weekLabel: { fontSize: 10, letterSpacing: 1.4, fontWeight: "700", color: colors.inkMute },
 
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  cell: {
-    borderRightWidth: 1, borderBottomWidth: 1, borderColor: colors.hairline,
-    padding: 4,
+  grid: { flexDirection: "row", flexWrap: "wrap", paddingTop: spacing.sm },
+  cell: { alignItems: "center", justifyContent: "flex-start", paddingTop: 4 },
+  dateWrap: {
+    width: 28, height: 28, borderRadius: 14,
+    alignItems: "center", justifyContent: "center",
   },
-  cellSelected: { backgroundColor: colors.accentSoft, borderColor: colors.accent, borderWidth: 2 },
-  cellDate: { fontSize: 12, color: colors.ink, fontWeight: "700" },
+  dateWrapToday: {
+    borderWidth: 1.5, borderColor: colors.accent,
+  },
+  dateWrapSelected: {
+    backgroundColor: colors.ink,
+  },
+  cellDate: { fontSize: 13, color: colors.ink, fontWeight: "600" },
   cellDateOutside: { color: colors.hairline },
-  cellDateToday: { color: colors.accent },
-  cellSessions: { marginTop: "auto", gap: 2, alignItems: "flex-start" },
-  pill: {
-    paddingHorizontal: 4, paddingVertical: 1,
-    borderWidth: 1,
-    minWidth: 24,
-    alignItems: "center",
+  cellDateToday: { color: colors.accent, fontWeight: "800" },
+  cellDateSelected: { color: colors.surface, fontWeight: "800" },
+  cellDotsRow: { flexDirection: "row", gap: 3, marginTop: 4, height: 6, alignItems: "center" },
+  cellDot: { width: 5, height: 5, borderRadius: 3 },
+
+  section: { paddingTop: spacing.xl, paddingBottom: spacing.md },
+  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingHorizontal: spacing.lg, marginBottom: spacing.md },
+  sectionLabel: { fontSize: 11, letterSpacing: 1.6, fontWeight: "800", color: colors.inkMute },
+  sectionHint: { fontSize: 11, color: colors.inkMute, fontStyle: "italic" },
+  catList: {
+    marginHorizontal: spacing.lg,
+    borderTopWidth: 1, borderTopColor: colors.hairline,
   },
-  pillRun: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-  pillStrength: { borderColor: colors.ink, backgroundColor: colors.surface },
-  pillText: { fontSize: 9, fontWeight: "800", letterSpacing: 0.2 },
-  pillTextRun: { color: colors.accent },
-  pillTextStrength: { color: colors.ink },
-  moreText: { fontSize: 9, fontWeight: "700", color: colors.inkMute },
+  catRow: {
+    flexDirection: "row", alignItems: "center", gap: spacing.md,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1, borderBottomColor: colors.hairline,
+  },
+  catIcon: {
+    width: 32, height: 32, borderRadius: 16,
+    alignItems: "center", justifyContent: "center",
+  },
+  catName: { flex: 1, fontSize: 15, fontWeight: "700", color: colors.ink },
+  catCount: { fontSize: 12, color: colors.inkMute, fontWeight: "700" },
 
-  legend: { flexDirection: "row", gap: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  legendPill: { paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1 },
-  legendPillText: { fontSize: 9, fontWeight: "800" },
-  legendText: { fontSize: 12, color: colors.inkSoft },
-
-  sectionDivider: { height: 1, backgroundColor: colors.hairlineStrong, marginTop: spacing.sm },
+  sectionDivider: { height: 1, backgroundColor: colors.hairlineStrong, marginTop: spacing.md },
 
   detail: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xl },
   detailEyebrow: { fontSize: 11, letterSpacing: 1.6, fontWeight: "700", color: colors.inkMute },
@@ -233,11 +280,18 @@ const styles = StyleSheet.create({
     fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
   },
   detailCard: {
-    marginTop: spacing.md, borderWidth: 1, borderColor: colors.hairline, padding: spacing.md, backgroundColor: colors.surface,
+    marginTop: spacing.md,
+    borderWidth: 1, borderColor: colors.hairline,
+    padding: spacing.md, backgroundColor: colors.surface,
+    flexDirection: "row", gap: spacing.md,
+  },
+  detailIcon: {
+    width: 40, height: 40, borderRadius: 20,
+    alignItems: "center", justifyContent: "center",
   },
   detailType: { fontSize: 15, fontWeight: "800", color: colors.ink },
-  detailCategory: { fontSize: 13, color: colors.accent, marginTop: 2, fontWeight: "700" },
-  detailSub: { fontSize: 13, color: colors.inkSoft, marginTop: 2, textTransform: "capitalize" },
+  detailCategory: { fontSize: 13, marginTop: 2, fontWeight: "700" },
+  detailSub: { fontSize: 13, color: colors.inkSoft, marginTop: 2 },
   detailKcal: { fontSize: 13, color: colors.accent, marginTop: 4, fontWeight: "700" },
 
   addBtn: { marginTop: spacing.lg, borderWidth: 1, borderColor: colors.ink, paddingVertical: 12, alignItems: "center" },
