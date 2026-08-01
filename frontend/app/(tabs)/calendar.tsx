@@ -6,7 +6,7 @@ import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
 import CategoryStyleSheet from "@/src/components/CategoryStyleSheet";
 import { colors, spacing } from "@/src/theme";
-import { estimateKcalRange, getCategoryStyle, dailyTotalKcal, Session, useStore } from "@/src/store";
+import { estimateKcalRange, getCategoryStyle, dayKcalDisplay, Session, useStore } from "@/src/store";
 import { iso, isSameDay, isSameMonth, monthMatrix, monthName } from "@/src/date-utils";
 
 const WEEK_LABELS = ["M","T","W","T","F","S","S"];
@@ -102,7 +102,7 @@ export default function CalendarTab() {
             const outside = !isSameMonth(d, anchor);
             const isToday = isSameDay(d, new Date());
             const isSelected = isSameDay(d, selected);
-            const dayTotal = dailyTotalKcal(sess, profile, numbers);
+            const dayKcal = dayKcalDisplay(sess, profile, numbers);
             return (
               <Pressable
                 key={idx}
@@ -136,9 +136,9 @@ export default function CalendarTab() {
                     );
                   })}
                 </View>
-                {dayTotal !== null && !outside && (
+                {dayKcal && !outside && (
                   <Text style={styles.cellTotal} testID={`cell-total-${dISO}`}>
-                    {dayTotal}
+                    {dayKcal.value}
                   </Text>
                 )}
               </Pressable>

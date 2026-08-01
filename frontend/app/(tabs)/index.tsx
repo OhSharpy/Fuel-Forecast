@@ -5,7 +5,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import StickyHeader from "@/src/components/StickyHeader";
 import AddSessionSheet from "@/src/components/AddSessionSheet";
 import { colors, spacing } from "@/src/theme";
-import { estimateKcalRange, getCategoryStyle, dailyTotalKcal, Session, useStore } from "@/src/store";
+import { estimateKcalRange, getCategoryStyle, dayKcalDisplay, Session, useStore } from "@/src/store";
 import { addDays, iso, isSameDay, shortDayName, weekDays } from "@/src/date-utils";
 
 const today = new Date();
@@ -139,7 +139,7 @@ export default function Overview() {
                     const dISO = iso(d);
                     const sess = byDate[dISO] ?? [];
                     const isToday = isSameDay(d, today);
-                    const dayTotal = dailyTotalKcal(sess, profile, numbers);
+                    const dayKcal = dayKcalDisplay(sess, profile, numbers);
                     return (
                       <Pressable
                         key={dISO}
@@ -162,7 +162,6 @@ export default function Overview() {
                             <View>
                               {sess.map((s) => {
                                 const st = getCategoryStyle(categoryStyles, s.category);
-                                const [lo, hi] = estimateKcalRange(s, profile, numbers);
                                 return (
                                   <View key={s.id} style={{ marginBottom: 8 }}>
                                     <View style={styles.dayHead}>
@@ -179,7 +178,6 @@ export default function Overview() {
                                         ? `${s.distanceKm} km`
                                         : `${s.durationMin} min`}
                                     </Text>
-                                    <Text style={styles.dayKcal}>{lo}–{hi} kcal</Text>
                                   </View>
                                 );
                               })}
@@ -187,10 +185,10 @@ export default function Overview() {
                             <Text style={styles.addLineTextSmall}>+ Add another</Text>
                           </View>
                         )}
-                        {dayTotal !== null && (
+                        {dayKcal && (
                           <View style={styles.dayTotal} testID={`day-total-${dISO}`}>
-                            <Text style={styles.dayTotalLabel}>TOTAL</Text>
-                            <Text style={styles.dayTotalValue}>{dayTotal}</Text>
+                            <Text style={styles.dayTotalLabel}>{dayKcal.label}</Text>
+                            <Text style={styles.dayTotalValue}>{dayKcal.value}</Text>
                           </View>
                         )}
                       </Pressable>

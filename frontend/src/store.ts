@@ -151,6 +151,36 @@ export function dailyTotalKcal(
   return Math.round(profile.bmr + mid);
 }
 
+// Active-only kcal for a day (midpoint of exercise ranges).
+export function dailyActiveKcal(
+  daySessions: Session[],
+  profile: Profile,
+  numbers: PersonalNumbers,
+): number {
+  let mid = 0;
+  for (const s of daySessions) {
+    const [lo, hi] = estimateKcalRange(s, profile, numbers);
+    mid += (lo + hi) / 2;
+  }
+  return Math.round(mid);
+}
+
+// What to show in the bottom-right of a day box:
+// - BMR toggle ON + BMR set  → { value: BMR + active, label: "TOTAL" } (always shown)
+// - Otherwise, only if sessions exist → { value: active, label: "ACTIVE" }
+export function dayKcalDisplay(
+  daySessions: Session[],
+  profile: Profile,
+  numbers: PersonalNumbers,
+): { value: number; label: "TOTAL" | "ACTIVE" } | null {
+  const active = dailyActiveKcal(daySessions, profile, numbers);
+  if (profile.includeBmrInTotals && profile.bmr) {
+    return { value: profile.bmr + active, label: "TOTAL" };
+  }
+  if (daySessions.length === 0) return null;
+  return { value: active, label: "ACTIVE" };
+}
+
 // ---------- defaults / seed ----------
 const today = new Date();
 const iso = (d: Date) => d.toISOString().slice(0, 10);
